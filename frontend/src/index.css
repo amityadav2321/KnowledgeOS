@@ -1,0 +1,16 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap");
+
+@import "tailwindcss";
+
+:root {
+  --color-ink: #112e3d;
+  --color-muted: #6b7d85;
+  --color-line: #dce7e7;
+  --color-teal: #047d73;
+  --color-pale: #edf8f5;
+  --color-paper: #fbfdfc;
+}
+
+body {
+  font-family: "Manrope", Arial, sans-serif;
+}

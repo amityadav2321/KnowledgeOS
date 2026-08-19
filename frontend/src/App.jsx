@@ -1,7 +1,12 @@
 import { useState } from "react";
 
+import {
+  Navigate,
+  Route,
+  Routes,
+} from "react-router-dom";
+
 import Header from "./components/Header";
-import Page from "./components/Page";
 
 import LoginPage from "./pages/LoginPage";
 import HomePage from "./pages/HomePage";
@@ -12,13 +17,17 @@ import DashboardPage from "./pages/DashboardPage";
 
 import { session, can } from "./services/auth";
 
-const routes = {
-  "/": ["home", HomePage],
-  "/documents": ["documents", DocumentsPage],
-  "/chat": ["chat", ChatPage],
-  "/requests": ["requests", RequestsPage],
-  "/dashboard": ["dashboard", DashboardPage],
-};
+function ProtectedRoute({
+  user,
+  permission,
+  children,
+}) {
+  if (!can(user, permission)) {
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
+}
 
 export default function App() {
   const [user, setUser] = useState(session());
@@ -27,28 +36,72 @@ export default function App() {
     return <LoginPage onLogin={setUser} />;
   }
 
-  const [permission, Screen] =
-    routes[location.pathname] || routes["/"];
-
   return (
-    <>
+    <div className="min-h-screen bg-slate-50">
       <Header
         user={user}
         onLogout={() => setUser(null)}
       />
 
-      {can(user, permission) ? (
-        <Screen user={user} />
-      ) : (
-        <Page
-          title="Access restricted"
-          intro="Your current role does not have permission to use this module."
-        >
-          <div className="empty">
-            Sign in as Manager or Administrator to access the dashboard.
-          </div>
-        </Page>
-      )}
-    </>
+      <Routes>
+        <Route
+          path="/"
+          element={<HomePage user={user} />}
+        />
+
+        <Route
+          path="/documents"
+          element={
+            <ProtectedRoute
+              user={user}
+              permission="documents"
+            >
+              <DocumentsPage user={user} />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/chat"
+          element={
+            <ProtectedRoute
+              user={user}
+              permission="chat"
+            >
+              <ChatPage user={user} />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/requests"
+          element={
+            <ProtectedRoute
+              user={user}
+              permission="requests"
+            >
+              <RequestsPage user={user} />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute
+              user={user}
+              permission="dashboard"
+            >
+              <DashboardPage user={user} />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
+      </Routes>
+    </div>
   );
 }

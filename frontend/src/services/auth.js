@@ -1,5 +1,8 @@
-const key = "knowledgeos-session";
-const api = "http://localhost:5000/api";
+const STORAGE_KEY = "knowledgeos-session";
+
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  "http://localhost:5000/api";
 
 export const users = [
   {
@@ -23,7 +26,12 @@ export const users = [
 ];
 
 export const permissions = {
-  Employee: ["home", "documents", "chat", "requests"],
+  Employee: [
+    "home",
+    "documents",
+    "chat",
+    "requests",
+  ],
 
   Manager: [
     "home",
@@ -45,73 +53,145 @@ export const permissions = {
   ],
 };
 
-export async function signIn(email, password) {
-  const response = await fetch(`${api}/auth/login`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      email,
-      password,
-    }),
-  });
+export const roleColors = {
+  Employee: "bg-cyan-100 text-cyan-700",
 
-  if (!response.ok) {
-    throw new Error((await response.json()).message);
-  }
+  Manager: "bg-amber-100 text-amber-700",
+
+  Administrator:
+    "bg-violet-100 text-violet-700",
+};
+
+export function getInitials(name = "") {
+  return name
+    .split(" ")
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
+}
+
+export async function signIn(
+  email,
+  password
+) {
+  const response = await fetch(
+    `${API_URL}/auth/login`,
+    {
+      method: "POST",
+
+      headers: {
+        "Content-Type":
+          "application/json",
+      },
+
+      body: JSON.stringify({
+        email,
+        password,
+      }),
+    }
+  );
 
   const data = await response.json();
 
-  localStorage.setItem(key, JSON.stringify(data));
+  if (!response.ok) {
+    throw new Error(
+      data.message || "Login failed"
+    );
+  }
+
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify(data)
+  );
 
   return data.user;
 }
 
 export function session() {
   try {
-    return JSON.parse(localStorage.getItem(key))?.user || null;
+    const stored =
+      localStorage.getItem(
+        STORAGE_KEY
+      );
+
+    return stored
+      ? JSON.parse(stored).user
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function token() {
+  try {
+    const stored =
+      localStorage.getItem(
+        STORAGE_KEY
+      );
+
+    return stored
+      ? JSON.parse(stored).token
+      : null;
   } catch {
     return null;
   }
 }
 
 export function signOut() {
-  localStorage.removeItem(key);
-}
-
-export function can(user, permission) {
-  return Boolean(
-    user && permissions[user.role]?.includes(permission)
+  localStorage.removeItem(
+    STORAGE_KEY
   );
 }
 
-export function token() {
-  try {
-    return JSON.parse(localStorage.getItem(key))?.token;
-  } catch {
-    return null;
+export function can(
+  user,
+  permission
+) {
+  if (!user) {
+    return false;
   }
+
+  return permissions[
+    user.role
+  ]?.includes(permission);
 }
 
-export async function apiRequest(path, options = {}) {
-  const response = await fetch(`${api}${path}`, {
-    ...options,
+export async function apiRequest(
+  path,
+  options = {}
+) {
+  const response = await fetch(
+    `${API_URL}${path}`,
+    {
+      ...options,
 
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token()}`,
-      ...options.headers,
-    },
-  });
+      headers: {
+        "Content-Type":
+          "application/json",
+
+        Authorization: `Bearer ${token()}`,
+
+        ...options.headers,
+      },
+    }
+  );
+
+  let data = null;
+
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
 
   if (!response.ok) {
     throw new Error(
-      (await response.json()).message || "Request failed"
+      data?.message ||
+        "Request failed"
     );
   }
 
   return response.status === 204
     ? null
-    : response.json();
+    : data;
 }
