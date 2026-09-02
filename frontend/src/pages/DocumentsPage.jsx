@@ -75,10 +75,18 @@ export default function DocumentsPage() {
         (document) => document.status?.toLowerCase() === "active",
       );
 
+      const latestActiveVersion = activeVersions.sort((a, b) => {
+        const versionA = parseFloat(a.version) || 0;
+        const versionB = parseFloat(b.version) || 0;
+
+        return versionB - versionA;
+      })[0];
+
       reliability[documentId] = {
         totalVersions: versions.length,
         activeVersions: activeVersions.length,
         multipleActive: activeVersions.length > 1,
+        latestActiveVersion: latestActiveVersion?.version || null,
       };
     });
 
@@ -277,17 +285,19 @@ export default function DocumentsPage() {
                   </div>
 
                   {reliabilityByDocumentId[document.document_id]
-                    ?.multipleActive && (
-                    <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                      <p className="text-sm font-semibold text-amber-700">
-                        ⚠ Multiple Active Versions
-                      </p>
+                    ?.multipleActive &&
+                    reliabilityByDocumentId[document.document_id]
+                      ?.latestActiveVersion === document.version && (
+                      <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                        <p className="text-sm font-semibold text-amber-700">
+                          ⚠ Multiple Active Versions
+                        </p>
 
-                      <p className="mt-1 text-xs text-amber-600">
-                        Review required for this document.
-                      </p>
-                    </div>
-                  )}
+                        <p className="mt-1 text-xs text-amber-600">
+                          Review required for this document.
+                        </p>
+                      </div>
+                    )}
 
                   <div className="mt-4 space-y-1 text-sm text-slate-500">
                     <p>
