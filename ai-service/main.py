@@ -2,6 +2,7 @@
 Local, retrieval-only document assistant.
 No external LLM and no invented answers.
 """
+from app.api.knowledge_api import router as knowledge_router
 
 from pathlib import Path
 from collections import Counter
@@ -15,6 +16,7 @@ from pypdf import PdfReader
 
 
 app = FastAPI(title="KnowledgeOS Local Semantic Search")
+app.include_router(knowledge_router)
 
 # Allow requests from any local Vite development server.
 app.add_middleware(
