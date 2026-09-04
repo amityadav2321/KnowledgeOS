@@ -1,11 +1,5 @@
 import { useState } from "react";
-import {
-  Send,
-  FileText,
-  Sparkles,
-  Clock3,
-  BookOpen,
-} from "lucide-react";
+import { Send, FileText, Sparkles, Clock3, BookOpen } from "lucide-react";
 
 import Page from "../components/Page";
 
@@ -34,21 +28,18 @@ export default function ChatPage() {
     setBusy(true);
 
     try {
-      const response = await fetch(
-        "http://localhost:8000/search",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            question,
-          }),
-        }
-      );
+      const response = await fetch("http://localhost:8000/search", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          question,
+        }),
+      });
 
       if (!response.ok) {
-        throw new Error();
+        throw new Error("Search request failed");
       }
 
       const hit = await response.json();
@@ -60,7 +51,9 @@ export default function ChatPage() {
           ...hit,
         },
       ]);
-    } catch {
+    } catch (error) {
+      console.error("Knowledge search error:", error);
+
       setMessages((previous) => [
         ...previous,
         {
@@ -82,6 +75,7 @@ export default function ChatPage() {
       intro="Search across enterprise documents, policies, workflows, and internal knowledge."
     >
       <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+        {/* Header */}
         <div className="mb-8 flex items-center gap-4">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-100">
             <Sparkles className="text-teal-700" size={28} />
@@ -98,10 +92,12 @@ export default function ChatPage() {
           </div>
         </div>
 
+        {/* Suggestions */}
         <div className="mb-8 flex flex-wrap gap-3">
           {suggestions.map((suggestion) => (
             <button
               key={suggestion}
+              type="button"
               onClick={() => setQ(suggestion)}
               className="rounded-full border border-slate-200 px-4 py-2 text-sm font-medium transition duration-300 hover:border-teal-600 hover:text-teal-700"
             >
@@ -110,42 +106,59 @@ export default function ChatPage() {
           ))}
         </div>
 
+        {/* Conversation */}
         {messages.map((message, index) => (
-          <div
-            key={index}
-            className="mb-8 border-b border-slate-100 pb-8"
-          >
+          <div key={index} className="mb-8 border-b border-slate-100 pb-8">
+            {/* User Question */}
             <div className="mb-6 ml-auto max-w-[75%] rounded-2xl bg-teal-600 px-5 py-4 text-white">
-              <div className="mb-2 text-xs font-bold uppercase">
-                You
-              </div>
+              <div className="mb-2 text-xs font-bold uppercase">You</div>
 
               {message.question}
             </div>
 
+            {/* AI Answer */}
             <div className="max-w-[90%] rounded-2xl bg-slate-50 p-6">
               <div className="mb-4 flex items-center gap-2 text-sm font-bold text-teal-700">
                 <Sparkles size={16} />
-
                 KnowledgeOS AI
               </div>
 
-              <p className="leading-7 text-slate-700">
-                {message.answer}
-              </p>
+              <p className="leading-7 text-slate-700">{message.answer}</p>
 
+              {/* Metadata badges */}
               <div className="mt-5 flex flex-wrap gap-3">
-                <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-semibold text-teal-700">
-                  {message.confidence} Match
-                </span>
+                {message.confidence && (
+                  <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-semibold text-teal-700">
+                    {message.confidence}
+                  </span>
+                )}
 
                 {message.department && (
                   <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-600">
                     {message.department}
                   </span>
                 )}
+
+                {message.version && (
+                  <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+                    Version {message.version}
+                  </span>
+                )}
+
+                {message.status && (
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      message.status.toLowerCase() === "active"
+                        ? "bg-green-100 text-green-700"
+                        : "bg-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {message.status}
+                  </span>
+                )}
               </div>
 
+              {/* Source document */}
               {message.file && (
                 <a
                   href={`/documents/${message.file}`}
@@ -153,28 +166,29 @@ export default function ChatPage() {
                   rel="noreferrer"
                   className="mt-5 flex items-center gap-4 rounded-2xl border border-slate-200 p-4 transition hover:border-teal-600"
                 >
-                  <FileText
-                    size={20}
-                    className="text-teal-700"
-                  />
+                  <FileText size={20} className="text-teal-700" />
 
                   <div className="flex-1">
                     <div className="text-xs text-slate-500">
                       Source document
                     </div>
 
-                    <div className="font-semibold">
+                    <div className="font-semibold text-slate-900">
                       {message.source}
                     </div>
+
+                    {message.document_id && (
+                      <div className="mt-1 text-xs text-slate-500">
+                        Document ID: {message.document_id}
+                      </div>
+                    )}
                   </div>
 
-                  <BookOpen
-                    size={18}
-                    className="text-slate-400"
-                  />
+                  <BookOpen size={18} className="text-slate-400" />
                 </a>
               )}
 
+              {/* Exact passage */}
               {message.excerpt && (
                 <details className="mt-5 rounded-2xl border border-slate-200 p-4">
                   <summary className="cursor-pointer font-semibold text-teal-700">
@@ -190,6 +204,7 @@ export default function ChatPage() {
           </div>
         ))}
 
+        {/* Question Form */}
         <form
           onSubmit={ask}
           className="sticky bottom-0 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-lg"
@@ -202,11 +217,12 @@ export default function ChatPage() {
           />
 
           <button
+            type="submit"
             disabled={busy}
-            className="rounded-xl bg-teal-600 p-4 text-white transition duration-300 hover:scale-105"
+            className="rounded-xl bg-teal-600 p-4 text-white transition duration-300 hover:scale-105 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy ? (
-              <Clock3 size={18} />
+              <Clock3 size={18} className="animate-spin" />
             ) : (
               <Send size={18} />
             )}

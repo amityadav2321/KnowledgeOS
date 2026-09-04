@@ -1,8 +1,11 @@
 """
+KnowledgeOS AI Service
 Local, retrieval-only document assistant.
 No external LLM and no invented answers.
 """
+
 from app.api.knowledge_api import router as knowledge_router
+from app.services.ingestion_pipeline import ingest_document
 
 from pathlib import Path
 from collections import Counter
@@ -12,13 +15,10 @@ import re
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from pypdf import PdfReader
-
 
 app = FastAPI(title="KnowledgeOS Local Semantic Search")
 app.include_router(knowledge_router)
 
-# Allow requests from any local Vite development server.
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?$",
@@ -113,10 +113,11 @@ SYNONYMS = {
     ]
 }
 
-
 def tokens(text):
-    return re.findall(r"[a-z]{2,}", text.lower())
-
+    return re.findall(
+        r"[a-z]{2,}",
+        text.lower()
+    )
 
 def expand(words):
     expanded = list(words)
@@ -124,50 +125,55 @@ def expand(words):
     for word in words:
         for key, values in SYNONYMS.items():
             if word == key or word in values:
-                expanded.extend([key, *values])
+                expanded.extend(
+                    [key, *values]
+                )
 
     return expanded
 
-
-def split_sections(text):
-    text = re.sub(r"\s+", " ", text).strip()
-
-    sections = []
-
-    for section in re.split(
-        r"(?=\b\d+\.\s+[A-Z][A-Za-z &/-]{2,70})",
-        text
-    ):
-        for start in range(0, len(section), 780):
-            chunk = section[start:start + 940].strip()
-
-            if len(chunk) > 80:
-                sections.append(chunk)
-
-    return sections
-
-
 def features(text, query=False):
-    words = expand(tokens(text)) if query else tokens(text)
+    words = (
+        expand(tokens(text))
+        if query
+        else tokens(text)
+    )
 
     if query and any(
         word in words
-        for word in ["how", "what", "must", "should", "do"]
+        for word in [
+            "how",
+            "what",
+            "must",
+            "should",
+            "do"
+        ]
     ):
         words.extend(
-            ["procedure", "steps", "report", "notify"]
+            [
+                "procedure",
+                "steps",
+                "report",
+                "notify"
+            ]
         )
 
     if query and "many" in words:
         words.extend(
-            ["entitlement", "allowed", "days", "annual"]
+            [
+                "entitlement",
+                "allowed",
+                "days",
+                "annual"
+            ]
         )
 
     return Counter(
         words
         + [
             " ".join(words[i:i + 2])
-            for i in range(len(words) - 1)
+            for i in range(
+                len(words) - 1
+            )
         ]
         + [
             "#" + word[:5]
@@ -175,7 +181,6 @@ def features(text, query=False):
             if len(word) > 4
         ]
     )
-
 
 def index_documents():
     global chunks
@@ -185,43 +190,53 @@ def index_documents():
 
     for pdf in ROOT.rglob("*.pdf"):
         try:
-            text = " ".join(
-                page.extract_text() or ""
-                for page in PdfReader(str(pdf)).pages
-            )
+            result = ingest_document(pdf)
+            document = result["document"]
 
-            match = re.search(
-                r"KnowledgeOS Technologies Pvt\. Ltd\.\s*(.+?)\s*Document ID:",
-                text,
-                re.S
-            )
+            for chunk in result["chunks"]:
 
-            title = (
-                re.sub(r"\s+", " ", match.group(1)).strip()
-                if match
-                else pdf.stem
-            )
+                searchable_text = " ".join(
+                    [
+                        chunk["text"],
+                        document.get("title") or "",
+                        document.get("department") or "",
+                        document.get("document_type") or "",
+                        document.get("document_id") or "",
+                    ]
+                )
 
-            body_start = re.search(
-                r"\b1\.\s+Purpose\b",
-                text,
-                re.I
-            )
-
-            body = (
-                text[body_start.start():]
-                if body_start
-                else text
-            )
-
-            for chunk in split_sections(body):
                 chunks.append(
                     {
-                        "text": chunk,
-                        "source": title,
+                        "text": chunk["text"],
+                        "source": (
+                            document.get("title")
+                            or pdf.stem
+                        ),
                         "file": pdf.name,
-                        "department": pdf.parent.name,
-                        "terms": features(chunk)
+                        "department": (
+                            document.get("department")
+                        ),
+                        "document_type": (
+                            document.get("document_type")
+                        ),
+                        "document_id": (
+                            document.get("document_id")
+                        ),
+                        "version": (
+                            document.get("version")
+                        ),
+                        "status": (
+                            document.get("status")
+                        ),
+                        "effective_date": (
+                            document.get("effective_date")
+                        ),
+                        "review_date": (
+                            document.get("review_date")
+                        ),
+                        "terms": features(
+                            searchable_text
+                        ),
                     }
                 )
 
@@ -237,10 +252,19 @@ def index_documents():
             chunk["terms"].keys()
         )
 
-    total = max(len(chunks), 1)
+    total = max(
+        len(chunks),
+        1
+    )
 
     idf = {
-        term: log((total + 1) / (count + 1)) + 1
+        term: (
+            log(
+                (total + 1)
+                / (count + 1)
+            )
+            + 1
+        )
         for term, count in frequencies.items()
     }
 
@@ -248,7 +272,6 @@ def index_documents():
         f"Indexed {len(chunks)} chunks from "
         f"{len(list(ROOT.rglob('*.pdf')))} PDFs"
     )
-
 
 def cosine(query, document):
     dot = sum(
@@ -260,14 +283,20 @@ def cosine(query, document):
 
     query_norm = sqrt(
         sum(
-            (count * idf.get(term, 1)) ** 2
+            (
+                count
+                * idf.get(term, 1)
+            ) ** 2
             for term, count in query.items()
         )
     )
 
     document_norm = sqrt(
         sum(
-            (count * idf.get(term, 1)) ** 2
+            (
+                count
+                * idf.get(term, 1)
+            ) ** 2
             for term, count in document.items()
         )
     )
@@ -275,8 +304,10 @@ def cosine(query, document):
     if not query_norm or not document_norm:
         return 0
 
-    return dot / (query_norm * document_norm)
-
+    return dot / (
+        query_norm
+        * document_norm
+    )
 
 def extract_answer(text, question):
     lower = question.lower()
@@ -320,43 +351,243 @@ def extract_answer(text, question):
         text
     )
 
-    terms = set(
-        expand(tokens(question))
+    query_words = {
+        word
+        for word in tokens(question)
+        if word not in {
+            "how",
+            "what",
+            "where",
+            "when",
+            "why",
+            "should",
+            "would",
+            "could",
+            "can",
+            "do",
+            "does",
+            "did",
+            "is",
+            "are",
+            "the",
+            "a",
+            "an",
+            "i",
+            "me",
+            "my",
+            "to",
+            "for",
+            "of",
+            "it"
+        }
+    }
+
+    expanded_words = set(
+        expand(
+            query_words
+        )
     )
 
-    ranked = sorted(
-        sentences,
-        key=lambda sentence: len(
-            terms.intersection(
-                tokens(sentence)
+    action_words = {
+        "report": {
+    "report",
+    "notify",
+    "submit",
+    "raise",
+    "escalate",
+    "contact",
+    "log",
+    "logged",
+    "logging",
+    "portal",
+    "ticket",
+    "submission"
+},
+        "request": {
+            "request",
+            "apply",
+            "submit",
+            "approval",
+            "approve"
+        },
+        "access": {
+            "access",
+            "connect",
+            "login",
+            "authenticate",
+            "credentials"
+        },
+        "claim": {
+            "claim",
+            "submit",
+            "reimburse",
+            "reimbursement",
+            "expense"
+        },
+        "procedure": {
+            "follow",
+            "steps",
+            "procedure",
+            "process",
+            "submit",
+            "contact",
+            "report",
+            "notify"
+        }
+    }
+
+    question_actions = set()
+
+    if any(
+        word in lower
+        for word in [
+            "report",
+            "notify",
+            "raise",
+            "escalate"
+        ]
+    ):
+        question_actions.update(
+            action_words["report"]
+        )
+
+    if any(
+        word in lower
+        for word in [
+            "request",
+            "apply",
+            "approval"
+        ]
+    ):
+        question_actions.update(
+            action_words["request"]
+        )
+
+    if any(
+        word in lower
+        for word in [
+            "access",
+            "connect",
+            "login"
+        ]
+    ):
+        question_actions.update(
+            action_words["access"]
+        )
+
+    if any(
+        word in lower
+        for word in [
+            "claim",
+            "reimbursement",
+            "expense"
+        ]
+    ):
+        question_actions.update(
+            action_words["claim"]
+        )
+
+    if any(
+        word in lower
+        for word in [
+            "how",
+            "what",
+            "where",
+            "when",
+            "should",
+            "do"
+        ]
+    ):
+        question_actions.update(
+            action_words["procedure"]
+        )
+
+    scored_sentences = []
+
+    for sentence in sentences:
+        sentence_words = set(
+            tokens(sentence)
+        )
+
+        if len(sentence_words) < 5:
+            continue
+
+        direct_matches = len(
+            query_words.intersection(
+                sentence_words
             )
-        ),
-        reverse=True
+        )
+
+        expanded_matches = len(
+            expanded_words.intersection(
+                sentence_words
+            )
+        )
+
+        action_matches = len(
+            question_actions.intersection(
+                sentence_words
+            )
+        )
+
+        exact_action_matches = 0
+
+        if "report" in lower and "report" in sentence_words:
+            exact_action_matches += 5
+
+        if "request" in lower and "request" in sentence_words:
+            exact_action_matches += 5
+
+        if "access" in lower and "access" in sentence_words:
+            exact_action_matches += 5
+
+        if "claim" in lower and "claim" in sentence_words:
+            exact_action_matches += 5
+
+        score = (
+            direct_matches * 5
+            + expanded_matches
+            + action_matches * 2
+            + exact_action_matches
+        )
+
+        scored_sentences.append(
+            (
+                score,
+                direct_matches,
+                action_matches,
+                sentence
+            )
+        )
+
+    if not scored_sentences:
+        return text
+
+    scored_sentences.sort(
+        reverse=True,
+        key=lambda item: (
+            item[0],
+            item[1],
+            item[2]
+        )
     )
 
-    answer = next(
-        (
-            sentence
-            for sentence in ranked
-            if len(sentence) > 35
-        ),
-        text
-    )
+    answer = scored_sentences[0][3].strip()
 
     if len(answer) > 430:
-        answer = answer[:430] + "..."
+        answer = (
+            answer[:430]
+            + "..."
+        )
 
     return answer
-
 
 class Query(BaseModel):
     question: str
 
-
 @app.on_event("startup")
 def startup():
     index_documents()
-
 
 @app.get("/health")
 def health():
@@ -364,13 +595,16 @@ def health():
         "status": "ok",
         "indexed_chunks": len(chunks),
         "documents": len(
-            set(chunk["file"] for chunk in chunks)
+            set(
+                chunk["file"]
+                for chunk in chunks
+            )
         )
     }
 
-
 @app.post("/search")
 def search(query: Query):
+
     if not chunks:
         return {
             "answer": "The document index is empty.",
@@ -383,29 +617,180 @@ def search(query: Query):
         True
     )
 
-    ranked = sorted(
-        (
+    ranked = []
+    document_groups = {}
+
+    for chunk in chunks:
+        document_id = chunk.get(
+            "document_id"
+        )
+
+        if document_id:
+            document_groups.setdefault(
+                document_id,
+                []
+            ).append(chunk)
+
+    for chunk in chunks:
+
+        content_similarity = cosine(
+            query_terms,
+            chunk["terms"]
+        )
+
+        metadata_text = " ".join(
+            [
+                chunk.get("source") or "",
+                chunk.get("department") or "",
+                chunk.get("document_type") or "",
+                chunk.get("document_id") or "",
+            ]
+        )
+
+        metadata_terms = features(
+            metadata_text
+        )
+
+        metadata_similarity = cosine(
+            query_terms,
+            metadata_terms
+        )
+
+        query_words = set(
+            tokens(query.question)
+        )
+
+        metadata_words = set(
+            tokens(metadata_text)
+        )
+
+        metadata_overlap = 0.0
+
+        if query_words:
+            metadata_overlap = (
+                len(
+                    query_words.intersection(
+                        metadata_words
+                    )
+                )
+                / len(query_words)
+            )
+
+        similarity = (
+            (content_similarity * 0.65)
+            + (metadata_similarity * 0.15)
+            + (metadata_overlap * 0.20)
+        )
+
+        document_id = chunk.get(
+            "document_id"
+        )
+
+        candidate_chunks = document_groups.get(
+            document_id,
+            []
+        )
+
+        active_versions = [
+            candidate
+            for candidate in candidate_chunks
+            if candidate.get(
+                "status",
+                ""
+            ).lower() == "active"
+        ]
+
+        if active_versions:
+
+            latest_active_version = max(
+                active_versions,
+                key=lambda candidate: float(
+                    candidate.get(
+                        "version"
+                    ) or 0
+                )
+            )
+
+            latest_version = (
+                latest_active_version.get(
+                    "version"
+                )
+            )
+
+            if (
+                chunk.get(
+                    "status",
+                    ""
+                ).lower() != "active"
+                or chunk.get(
+                    "version"
+                ) != latest_version
+            ):
+                continue
+
+        version_number = 0.0
+
+        try:
+            version_number = float(
+                chunk.get(
+                    "version"
+                ) or 0
+            )
+        except (
+            TypeError,
+            ValueError
+        ):
+            version_number = 0.0
+
+        ranked.append(
             (
-                cosine(
-                    query_terms,
-                    chunk["terms"]
-                ),
+                similarity,
+                version_number,
                 chunk
             )
-            for chunk in chunks
-        ),
+        )
+
+    ranked.sort(
         reverse=True,
-        key=lambda item: item[0]
+        key=lambda item: (
+            item[0],
+            item[1]
+        )
     )
 
-    score, best = ranked[0]
+    score, version_number, best = (
+        ranked[0]
+    )
+
+    best_document_id = best.get(
+        "document_id"
+    )
+
+    document_chunks = [
+        item[2]
+        for item in ranked
+        if item[2].get("document_id")
+        == best_document_id
+    ]
+
+    context_parts = [
+        item["text"]
+        for item in document_chunks
+    ]
+
+    context_text = "\n\n".join(
+        context_parts
+    )
 
     related = []
 
-    for _, candidate in ranked[1:12]:
+    for _, _, candidate in ranked[1:12]:
+
         if (
-            candidate["source"] != best["source"]
-            and candidate["source"] not in related
+            candidate["source"]
+            != best["source"]
+            and candidate["source"]
+            not in related
         ):
             related.append(
                 candidate["source"]
@@ -416,15 +801,23 @@ def search(query: Query):
 
     return {
         "answer": extract_answer(
-            best["text"],
+            context_text,
             query.question
         ),
         "source": best["source"],
         "file": best["file"],
         "department": best["department"],
-        "excerpt": best["text"],
+        "document_id": best.get("document_id"),
+        "version": best.get("version"),
+        "status": best.get("status"),
+        "effective_date": best.get("effective_date"),
+        "review_date": best.get("review_date"),
+        "excerpt": context_text,
         "related": related,
-        "score": round(score, 3),
+        "score": round(
+            score,
+            3
+        ),
         "confidence": (
             "High"
             if score > 0.25
