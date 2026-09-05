@@ -31,7 +31,12 @@ def extract_text_from_pdf(pdf_path: str | Path) -> str:
     pages = []
 
     for page in reader.pages:
-        text = page.extract_text() or ""
+        # "layout" mode reconstructs line breaks from each character's
+        # x/y position on the page, instead of emitting text purely in
+        # PDF content-stream order. Plain extraction frequently merges
+        # entire table rows (or several rows) into one run-on line when
+        # a PDF doesn't use explicit line-break operators between them.
+        text = page.extract_text(extraction_mode="layout") or ""
 
         if text.strip():
             pages.append(text.strip())
