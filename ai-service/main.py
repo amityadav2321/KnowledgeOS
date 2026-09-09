@@ -1,7 +1,11 @@
 """
+KnowledgeOS AI Service
 Local, retrieval-only document assistant.
 No external LLM and no invented answers.
 """
+
+from app.api.knowledge_api import router as knowledge_router
+from app.services.ingestion_pipeline import ingest_document
 
 from pathlib import Path
 from collections import Counter
@@ -11,12 +15,16 @@ import re
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from pypdf import PdfReader
 
+
+# =========================================================
+# APP
+# =========================================================
 
 app = FastAPI(title="KnowledgeOS Local Semantic Search")
 
-# Allow requests from any local Vite development server.
+app.include_router(knowledge_router)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?$",
@@ -25,14 +33,25 @@ app.add_middleware(
     allow_credentials=False
 )
 
+
+# =========================================================
+# DOCUMENT ROOT
+# =========================================================
+
 ROOT = (
     Path(__file__).resolve().parents[1]
     / "data"
     / "documents"
 )
 
+
 chunks = []
 idf = {}
+
+
+# =========================================================
+# SYNONYMS
+# =========================================================
 
 SYNONYMS = {
     "leave": [
@@ -44,12 +63,14 @@ SYNONYMS = {
         "medical",
         "timeoff"
     ],
+
     "sick": [
         "ill",
         "illness",
         "health",
         "medical"
     ],
+
     "laptop": [
         "device",
         "computer",
@@ -57,6 +78,7 @@ SYNONYMS = {
         "asset",
         "equipment"
     ],
+
     "vpn": [
         "remote",
         "network",
@@ -64,12 +86,14 @@ SYNONYMS = {
         "access",
         "client"
     ],
+
     "password": [
         "credential",
         "authentication",
         "login",
         "account"
     ],
+
     "security": [
         "incident",
         "breach",
@@ -77,6 +101,7 @@ SYNONYMS = {
         "phishing",
         "information"
     ],
+
     "reimbursement": [
         "expense",
         "claim",
@@ -84,18 +109,21 @@ SYNONYMS = {
         "travel",
         "payment"
     ],
+
     "report": [
         "notify",
         "escalate",
         "inform",
         "submit"
     ],
+
     "manager": [
         "supervisor",
         "approval",
         "approver",
         "review"
     ],
+
     "work": [
         "employment",
         "employee",
@@ -103,6 +131,7 @@ SYNONYMS = {
         "office",
         "remote"
     ],
+
     "policy": [
         "procedure",
         "guideline",
@@ -112,8 +141,15 @@ SYNONYMS = {
 }
 
 
+# =========================================================
+# TOKENIZATION
+# =========================================================
+
 def tokens(text):
-    return re.findall(r"[a-z]{2,}", text.lower())
+    return re.findall(
+        r"[a-z]{2,}",
+        text.lower()
+    )
 
 
 def expand(words):
@@ -121,51 +157,63 @@ def expand(words):
 
     for word in words:
         for key, values in SYNONYMS.items():
+
             if word == key or word in values:
-                expanded.extend([key, *values])
+                expanded.extend(
+                    [key, *values]
+                )
 
     return expanded
 
 
-def split_sections(text):
-    text = re.sub(r"\s+", " ", text).strip()
-
-    sections = []
-
-    for section in re.split(
-        r"(?=\b\d+\.\s+[A-Z][A-Za-z &/-]{2,70})",
-        text
-    ):
-        for start in range(0, len(section), 780):
-            chunk = section[start:start + 940].strip()
-
-            if len(chunk) > 80:
-                sections.append(chunk)
-
-    return sections
-
+# =========================================================
+# FEATURE EXTRACTION
+# =========================================================
 
 def features(text, query=False):
-    words = expand(tokens(text)) if query else tokens(text)
+
+    words = (
+        expand(tokens(text))
+        if query
+        else tokens(text)
+    )
 
     if query and any(
         word in words
-        for word in ["how", "what", "must", "should", "do"]
+        for word in [
+            "how",
+            "what",
+            "must",
+            "should",
+            "do"
+        ]
     ):
         words.extend(
-            ["procedure", "steps", "report", "notify"]
+            [
+                "procedure",
+                "steps",
+                "report",
+                "notify"
+            ]
         )
 
     if query and "many" in words:
         words.extend(
-            ["entitlement", "allowed", "days", "annual"]
+            [
+                "entitlement",
+                "allowed",
+                "days",
+                "annual"
+            ]
         )
 
     return Counter(
         words
         + [
             " ".join(words[i:i + 2])
-            for i in range(len(words) - 1)
+            for i in range(
+                len(words) - 1
+            )
         ]
         + [
             "#" + word[:5]
@@ -175,55 +223,88 @@ def features(text, query=False):
     )
 
 
+# =========================================================
+# INDEX DOCUMENTS
+# =========================================================
+
 def index_documents():
+
     global chunks
     global idf
 
     chunks = []
 
-    for pdf in ROOT.rglob("*.pdf"):
+    pdf_files = list(
+        ROOT.rglob("*.pdf")
+    )
+
+    for pdf in pdf_files:
+
         try:
-            text = " ".join(
-                page.extract_text() or ""
-                for page in PdfReader(str(pdf)).pages
-            )
 
-            match = re.search(
-                r"KnowledgeOS Technologies Pvt\. Ltd\.\s*(.+?)\s*Document ID:",
-                text,
-                re.S
-            )
+            result = ingest_document(pdf)
 
-            title = (
-                re.sub(r"\s+", " ", match.group(1)).strip()
-                if match
-                else pdf.stem
-            )
+            document = result["document"]
 
-            body_start = re.search(
-                r"\b1\.\s+Purpose\b",
-                text,
-                re.I
-            )
+            for chunk in result["chunks"]:
 
-            body = (
-                text[body_start.start():]
-                if body_start
-                else text
-            )
+                searchable_text = " ".join(
+                    [
+                        chunk["text"],
+                        document.get("title") or "",
+                        document.get("department") or "",
+                        document.get("document_type") or "",
+                        document.get("document_id") or "",
+                    ]
+                )
 
-            for chunk in split_sections(body):
                 chunks.append(
                     {
-                        "text": chunk,
-                        "source": title,
+                        "text": chunk["text"],
+
+                        "source": (
+                            document.get("title")
+                            or pdf.stem
+                        ),
+
                         "file": pdf.name,
-                        "department": pdf.parent.name,
-                        "terms": features(chunk)
+
+                        "department": (
+                            document.get("department")
+                        ),
+
+                        "document_type": (
+                            document.get("document_type")
+                        ),
+
+                        "document_id": (
+                            document.get("document_id")
+                        ),
+
+                        "version": (
+                            document.get("version")
+                        ),
+
+                        "status": (
+                            document.get("status")
+                        ),
+
+                        "effective_date": (
+                            document.get("effective_date")
+                        ),
+
+                        "review_date": (
+                            document.get("review_date")
+                        ),
+
+                        "terms": features(
+                            searchable_text
+                        ),
                     }
                 )
 
         except Exception as error:
+
             print(
                 f"Skipped {pdf.name}: {error}"
             )
@@ -231,24 +312,39 @@ def index_documents():
     frequencies = Counter()
 
     for chunk in chunks:
+
         frequencies.update(
             chunk["terms"].keys()
         )
 
-    total = max(len(chunks), 1)
+    total = max(
+        len(chunks),
+        1
+    )
 
     idf = {
-        term: log((total + 1) / (count + 1)) + 1
+        term: (
+            log(
+                (total + 1)
+                / (count + 1)
+            )
+            + 1
+        )
         for term, count in frequencies.items()
     }
 
     print(
         f"Indexed {len(chunks)} chunks from "
-        f"{len(list(ROOT.rglob('*.pdf')))} PDFs"
+        f"{len(pdf_files)} PDFs"
     )
 
 
+# =========================================================
+# COSINE SIMILARITY
+# =========================================================
+
 def cosine(query, document):
+
     dot = sum(
         query[term]
         * document.get(term, 0)
@@ -258,14 +354,20 @@ def cosine(query, document):
 
     query_norm = sqrt(
         sum(
-            (count * idf.get(term, 1)) ** 2
+            (
+                count
+                * idf.get(term, 1)
+            ) ** 2
             for term, count in query.items()
         )
     )
 
     document_norm = sqrt(
         sum(
-            (count * idf.get(term, 1)) ** 2
+            (
+                count
+                * idf.get(term, 1)
+            ) ** 2
             for term, count in document.items()
         )
     )
@@ -273,159 +375,1123 @@ def cosine(query, document):
     if not query_norm or not document_norm:
         return 0
 
-    return dot / (query_norm * document_norm)
+    return dot / (
+        query_norm
+        * document_norm
+    )
 
+
+# =========================================================
+# QUESTION TYPE DETECTION
+# =========================================================
+
+def question_type(question):
+
+    lower = question.lower()
+
+    if any(
+        phrase in lower
+        for phrase in [
+            "carry forward",
+            "carried forward",
+            "carry-forward",
+            "next year",
+            "lapse",
+            "laps"
+        ]
+    ):
+        return "carry_forward"
+
+    if any(
+        word in lower
+        for word in [
+            "how many",
+            "how much",
+            "quota",
+            "entitlement",
+            "days"
+        ]
+    ):
+        return "quota"
+
+    if any(
+        word in lower
+        for word in [
+            "how do i",
+            "how can i",
+            "what is the process",
+            "what are the steps",
+            "procedure",
+            "apply",
+            "request"
+        ]
+    ):
+        return "procedure"
+
+    if any(
+        word in lower
+        for word in [
+            "report",
+            "notify",
+            "escalate",
+            "raise"
+        ]
+    ):
+        return "report"
+
+    if any(
+        word in lower
+        for word in [
+            "access",
+            "login",
+            "connect",
+            "vpn"
+        ]
+    ):
+        return "access"
+
+    return "general"
+
+
+# =========================================================
+# ANSWER EXTRACTION
+# =========================================================
 
 def extract_answer(text, question):
+
     lower = question.lower()
+
+    qtype = question_type(
+        question
+    )
+
+    # -----------------------------------------------------
+    # CASUAL LEAVE
+    # -----------------------------------------------------
+
+    if "casual" in lower:
+
+        if qtype == "carry_forward":
+
+            match = re.search(
+                r"Casual Leave\s*\(CL\)"
+                r"\s*\d+\s*Days"
+                r".*?"
+                r"0\s*days\s*\("
+                r"Lapses\s*March\s*31"
+                r"\)",
+                text,
+                re.I | re.S
+            )
+
+            if match:
+
+                return (
+                    "No. Casual Leave cannot be "
+                    "carried forward to the next year. "
+                    "Unused Casual Leave lapses on "
+                    "March 31."
+                )
+
+        quota_match = re.search(
+            r"Casual Leave\s*\(CL\)"
+            r"\s*(\d+)\s*Days",
+            text,
+            re.I
+        )
+
+        if quota_match:
+
+            return (
+                f"Casual Leave entitlement is "
+                f"{quota_match.group(1)} days "
+                f"per fiscal year."
+            )
+
+    # -----------------------------------------------------
+    # ANNUAL PRIVILEGE LEAVE
+    # -----------------------------------------------------
+
+    if (
+        "annual privilege" in lower
+        or re.search(
+            r"\bAPL\b",
+            question,
+            re.I
+        )
+    ):
+
+        if qtype == "carry_forward":
+
+            carry_match = re.search(
+                r"Annual Privilege Leave\s*\(APL\)"
+                r".*?"
+                r"Up to\s+(\d+)\s*days",
+                text,
+                re.I | re.S
+            )
+
+            if carry_match:
+
+                return (
+                    "Up to "
+                    f"{carry_match.group(1)} "
+                    "unutilized Annual Privilege Leave "
+                    "days can be carried forward on "
+                    "March 31."
+                )
+
+        quota_match = re.search(
+            r"Annual Privilege Leave\s*\(APL\)"
+            r"\s*(\d+)\s*Days",
+            text,
+            re.I
+        )
+
+        if quota_match:
+
+            return (
+                "Annual Privilege Leave (APL) "
+                f"entitlement is "
+                f"{quota_match.group(1)} days "
+                "per fiscal year."
+            )
+
+    # -----------------------------------------------------
+    # SICK / MEDICAL LEAVE
+    # -----------------------------------------------------
 
     if any(
         word in lower
         for word in [
             "sick",
+            "medical",
             "ill",
-            "medical"
+            "certificate"
         ]
     ):
-        match = re.search(
-            r"Sick\s*&\s*Medical Leave\s*\(SML\)\s*(\d+)\s*Days",
+
+        # -------------------------------------------------
+        # MEDICAL CERTIFICATE RULE
+        # -------------------------------------------------
+
+        if any(
+            phrase in lower
+            for phrase in [
+                "medical certificate",
+                "certificate",
+                "doctor certificate",
+                "practitioner certificate"
+            ]
+        ):
+
+            certificate_match = re.search(
+            r"Any continuous medical absence"
+            r".*?"
+            r"2\s+or\s+more\s+consecutive\s+working\s+days"
+            r".*?"
+            r"valid practitioner certificate"
+            r".*?"
+            r"upon return",
             text,
-            re.I
+            re.I | re.S
         )
 
-        if match:
-            return (
-                f"You can take "
-                f"{match.group(1)} sick and medical "
-                f"leave days in a fiscal year."
+            if certificate_match:
+
+                return (
+                    "A medical certificate is required "
+                    "when a continuous medical absence "
+                    "extends to 2 or more consecutive "
+                    "working days. A valid practitioner "
+                    "certificate must be provided upon return."
+                )
+
+        # -------------------------------------------------
+        # SML QUOTA
+        # -------------------------------------------------
+
+        quota_match = re.search(
+        r"Sick\s*&\s*Medical Leave\s*\(SML\)"
+        r"\s*(\d+)\s*Days",
+        text,
+        re.I
+    )
+
+        if quota_match:
+
+            if qtype == "carry_forward":
+
+                carry_match = re.search(
+                r"Sick\s*&\s*Medical Leave\s*\(SML\)"
+                r"\s*\d+\s*Days"
+                r".*?"
+                r"(?:Up to\s+)?(\d+)"
+                r"\s*days\s+cumulative",
+                text,
+                re.I | re.S
             )
 
-    if "casual" in lower:
-        match = re.search(
-            r"Casual Leave\s*\(CL\)\s*(\d+)\s*Days",
-            text,
-            re.I
-        )
+                if carry_match:
 
-        if match:
+                    return (
+                        "Sick & Medical Leave has a "
+                        "cumulative limit of "
+                        f"{carry_match.group(1)} days."
+                    )
+
             return (
-                f"You can take "
-                f"{match.group(1)} casual leave days."
+                "Sick & Medical Leave (SML) "
+                f"entitlement is "
+                f"{quota_match.group(1)} days "
+                "per fiscal year."
             )
+
+    # -----------------------------------------------------
+    # GENERAL SENTENCE EXTRACTION
+    # -----------------------------------------------------
 
     sentences = re.split(
         r"(?<=[.!?])\s+",
         text
     )
 
-    terms = set(
-        expand(tokens(question))
+    query_words = {
+        word
+        for word in tokens(question)
+        if word not in {
+            "how",
+            "what",
+            "where",
+            "when",
+            "why",
+            "should",
+            "would",
+            "could",
+            "can",
+            "do",
+            "does",
+            "did",
+            "is",
+            "are",
+            "the",
+            "a",
+            "an",
+            "i",
+            "me",
+            "my",
+            "to",
+            "for",
+            "of",
+            "it"
+        }
+    }
+
+    expanded_words = set(
+        expand(query_words)
     )
 
-    ranked = sorted(
-        sentences,
-        key=lambda sentence: len(
-            terms.intersection(
-                tokens(sentence)
+    action_words = {
+        "report": {
+            "report",
+            "notify",
+            "submit",
+            "raise",
+            "escalate",
+            "contact",
+            "log",
+            "portal",
+            "ticket"
+        },
+
+        "request": {
+            "request",
+            "apply",
+            "submit",
+            "approval",
+            "approve"
+        },
+
+        "access": {
+            "access",
+            "connect",
+            "login",
+            "authenticate",
+            "credentials"
+        },
+
+        "claim": {
+            "claim",
+            "submit",
+            "reimburse",
+            "reimbursement",
+            "expense"
+        },
+
+        "procedure": {
+            "follow",
+            "steps",
+            "procedure",
+            "process",
+            "submit",
+            "contact",
+            "report",
+            "notify"
+        }
+    }
+
+    question_actions = set()
+
+    if any(
+        word in lower
+        for word in [
+            "report",
+            "notify",
+            "raise",
+            "escalate"
+        ]
+    ):
+        question_actions.update(
+            action_words["report"]
+        )
+
+    if any(
+        word in lower
+        for word in [
+            "request",
+            "apply",
+            "approval"
+        ]
+    ):
+        question_actions.update(
+            action_words["request"]
+        )
+
+    if any(
+        word in lower
+        for word in [
+            "access",
+            "connect",
+            "login"
+        ]
+    ):
+        question_actions.update(
+            action_words["access"]
+        )
+
+    if any(
+        word in lower
+        for word in [
+            "claim",
+            "reimbursement",
+            "expense"
+        ]
+    ):
+        question_actions.update(
+            action_words["claim"]
+        )
+
+    if any(
+        word in lower
+        for word in [
+            "how",
+            "what",
+            "where",
+            "when",
+            "should",
+            "do"
+        ]
+    ):
+        question_actions.update(
+            action_words["procedure"]
+        )
+
+    scored_sentences = []
+
+    for sentence in sentences:
+
+        sentence_words = set(
+            tokens(sentence)
+        )
+
+        if len(sentence_words) < 5:
+            continue
+
+        direct_matches = len(
+            query_words.intersection(
+                sentence_words
             )
-        ),
-        reverse=True
+        )
+
+        expanded_matches = len(
+            expanded_words.intersection(
+                sentence_words
+            )
+        )
+
+        action_matches = len(
+            question_actions.intersection(
+                sentence_words
+            )
+        )
+
+        score = (
+            direct_matches * 5
+            + expanded_matches
+            + action_matches * 2
+        )
+
+        scored_sentences.append(
+            (
+                score,
+                direct_matches,
+                action_matches,
+                sentence
+            )
+        )
+
+    if not scored_sentences:
+
+        return (
+            "I could not find a specific answer "
+            "in the available documents."
+        )
+
+    scored_sentences.sort(
+        reverse=True,
+        key=lambda item: (
+            item[0],
+            item[1],
+            item[2]
+        )
     )
 
-    answer = next(
-        (
-            sentence
-            for sentence in ranked
-            if len(sentence) > 35
-        ),
-        text
+    answer = (
+        scored_sentences[0][3]
+        .strip()
     )
 
     if len(answer) > 430:
-        answer = answer[:430] + "..."
+
+        answer = (
+            answer[:430]
+            + "..."
+        )
 
     return answer
 
+
+# =========================================================
+# QUERY MODEL
+# =========================================================
 
 class Query(BaseModel):
     question: str
 
 
+# =========================================================
+# STARTUP
+# =========================================================
+
 @app.on_event("startup")
 def startup():
+
     index_documents()
 
 
+# =========================================================
+# HEALTH
+# =========================================================
+
 @app.get("/health")
 def health():
+
     return {
         "status": "ok",
-        "indexed_chunks": len(chunks),
+
+        "indexed_chunks": len(
+            chunks
+        ),
+
         "documents": len(
-            set(chunk["file"] for chunk in chunks)
+            set(
+                chunk["file"]
+                for chunk in chunks
+            )
         )
     }
 
 
+# =========================================================
+# SEARCH
+# =========================================================
+
 @app.post("/search")
 def search(query: Query):
+
     if not chunks:
+
         return {
             "answer": "The document index is empty.",
             "source": None,
-            "score": 0
+            "score": 0,
+            "confidence": "No documents indexed"
         }
 
+    question_text = (
+        query.question.strip()
+    )
+
+    question_words = set(
+        tokens(question_text)
+    )
+
+    # -----------------------------------------------------
+    # GENERIC WORDS
+    # -----------------------------------------------------
+
+    generic_words = {
+        "company",
+        "organization",
+        "policy",
+        "policies",
+        "procedure",
+        "procedures",
+        "rule",
+        "rules",
+        "guideline",
+        "guidelines",
+        "sop",
+        "standard",
+        "information",
+        "document",
+        "documents",
+        "what",
+        "how",
+        "where",
+        "when",
+        "why",
+        "should",
+        "would",
+        "could",
+        "can",
+        "do",
+        "does",
+        "did",
+        "is",
+        "are",
+        "the",
+        "a",
+        "an",
+        "i",
+        "me",
+        "my",
+        "to",
+        "for",
+        "of",
+        "it",
+        "about"
+    }
+
+    # -----------------------------------------------------
+    # CORE QUESTION WORDS
+    # -----------------------------------------------------
+
+    core_question_words = {
+        word
+        for word in question_words
+        if (
+            word not in generic_words
+            and len(word) >= 3
+        )
+    }
+
+    expanded_core_words = set(
+        expand(
+            core_question_words
+        )
+    )
+
     query_terms = features(
-        query.question,
+        question_text,
         True
     )
 
-    ranked = sorted(
-        (
+    # -----------------------------------------------------
+    # DOCUMENT GROUPS
+    # -----------------------------------------------------
+
+    document_groups = {}
+
+    for chunk in chunks:
+
+        document_id = chunk.get(
+            "document_id"
+        )
+
+        if document_id:
+
+            document_groups.setdefault(
+                document_id,
+                []
+            ).append(chunk)
+
+    # -----------------------------------------------------
+    # RANKING
+    # -----------------------------------------------------
+
+    ranked = []
+
+    for chunk in chunks:
+
+        document_id = chunk.get(
+            "document_id"
+        )
+
+        candidate_chunks = (
+            document_groups.get(
+                document_id,
+                []
+            )
+        )
+
+        # -------------------------------------------------
+        # VERSION FILTER
+        # -------------------------------------------------
+
+        active_versions = [
+            candidate
+            for candidate in candidate_chunks
+            if candidate.get(
+                "status",
+                ""
+            ).lower() == "active"
+        ]
+
+        if active_versions:
+
+            latest_active_version = max(
+                active_versions,
+                key=lambda candidate: float(
+                    candidate.get(
+                        "version"
+                    ) or 0
+                )
+            )
+
+            latest_version = (
+                latest_active_version.get(
+                    "version"
+                )
+            )
+
+            if (
+                chunk.get(
+                    "status",
+                    ""
+                ).lower() != "active"
+                or chunk.get(
+                    "version"
+                ) != latest_version
+            ):
+                continue
+
+        # -------------------------------------------------
+        # CONTENT SIMILARITY
+        # -------------------------------------------------
+
+        content_similarity = cosine(
+            query_terms,
+            chunk["terms"]
+        )
+
+        # -------------------------------------------------
+        # METADATA
+        # -------------------------------------------------
+
+        metadata_text = " ".join(
+            [
+                chunk.get("source") or "",
+                chunk.get("department") or "",
+                chunk.get("document_type") or "",
+                chunk.get("document_id") or "",
+            ]
+        )
+
+        metadata_terms = features(
+            metadata_text
+        )
+
+        metadata_similarity = cosine(
+            query_terms,
+            metadata_terms
+        )
+
+        metadata_words = set(
+            tokens(metadata_text)
+        )
+
+        metadata_overlap = 0.0
+
+        if question_words:
+
+            metadata_overlap = (
+                len(
+                    question_words.intersection(
+                        metadata_words
+                    )
+                )
+                / len(question_words)
+            )
+
+        # -------------------------------------------------
+        # TOPIC MATCH
+        # -------------------------------------------------
+
+        chunk_words = set(
+            tokens(
+                chunk["text"]
+            )
+        )
+
+        searchable_words = (
+            chunk_words
+            | metadata_words
+        )
+
+        direct_core_matches = (
+            core_question_words.intersection(
+                searchable_words
+            )
+        )
+
+        expanded_core_matches = (
+            expanded_core_words.intersection(
+                searchable_words
+            )
+        )
+
+        core_match_count = len(
+            direct_core_matches
+            | expanded_core_matches
+        )
+
+        # -------------------------------------------------
+        # SCORE
+        # -------------------------------------------------
+
+        similarity = (
+            (content_similarity * 0.65)
+            + (metadata_similarity * 0.15)
+            + (metadata_overlap * 0.20)
+        )
+
+        if core_match_count > 0:
+
+            similarity += min(
+                core_match_count * 0.05,
+                0.20
+            )
+
+        ranked.append(
             (
-                cosine(
-                    query_terms,
-                    chunk["terms"]
-                ),
+                similarity,
+                core_match_count,
+                len(direct_core_matches),
+                len(expanded_core_matches),
                 chunk
             )
-            for chunk in chunks
-        ),
+        )
+
+    # -----------------------------------------------------
+    # NO RESULTS
+    # -----------------------------------------------------
+
+    if not ranked:
+
+        return {
+            "answer": (
+                "No relevant information was found "
+                "in the available documents."
+            ),
+            "source": None,
+            "score": 0,
+            "confidence": "No relevant match"
+        }
+
+    # -----------------------------------------------------
+    # SORT
+    # -----------------------------------------------------
+
+    ranked.sort(
+        reverse=True,
+        key=lambda item: (
+            item[0],
+            item[1],
+            item[2],
+            item[3]
+        )
+    )
+
+    (
+        score,
+        core_match_count,
+        direct_core_match_count,
+        expanded_core_match_count,
+        best
+    ) = ranked[0]
+
+    # -----------------------------------------------------
+    # RELEVANCE GATE
+    # -----------------------------------------------------
+
+    if (
+        core_question_words
+        and core_match_count == 0
+    ):
+
+        return {
+            "answer": (
+                "I could not find a relevant policy "
+                "or document for that question."
+            ),
+
+            "source": None,
+            "file": None,
+            "department": None,
+            "document_id": None,
+            "version": None,
+            "status": None,
+            "effective_date": None,
+            "review_date": None,
+            "excerpt": "",
+            "related": [],
+
+            "score": round(
+                score,
+                3
+            ),
+
+            "confidence": "No relevant match"
+        }
+
+    # -----------------------------------------------------
+    # LOW RELEVANCE
+    # -----------------------------------------------------
+
+    if (
+        score < 0.12
+        and direct_core_match_count <= 1
+    ):
+
+        return {
+            "answer": (
+                "I could not find a sufficiently "
+                "relevant document to answer that question."
+            ),
+
+            "source": None,
+            "file": None,
+            "department": None,
+            "document_id": None,
+            "version": None,
+            "status": None,
+            "effective_date": None,
+            "review_date": None,
+            "excerpt": "",
+            "related": [],
+
+            "score": round(
+                score,
+                3
+            ),
+
+            "confidence": "Low relevance"
+        }
+
+    # =====================================================
+    # SELECT RELEVANT CHUNKS FROM BEST DOCUMENT
+    # =====================================================
+
+    best_document_id = best.get(
+        "document_id"
+    )
+
+    same_document = []
+
+    for item in ranked:
+
+        candidate = item[4]
+
+        if (
+            candidate.get(
+                "document_id"
+            )
+            == best_document_id
+        ):
+
+            same_document.append(
+                item
+            )
+
+    # -----------------------------------------------------
+    # Rank chunks specifically for the question
+    # -----------------------------------------------------
+
+    relevant_chunks = []
+
+    for item in same_document:
+
+        (
+            item_score,
+            item_core_count,
+            item_direct_count,
+            item_expanded_count,
+            candidate
+        ) = item
+
+        candidate_words = set(
+            tokens(
+                candidate["text"]
+            )
+        )
+
+        direct_matches = len(
+            core_question_words.intersection(
+                candidate_words
+            )
+        )
+
+        expanded_matches = len(
+            expanded_core_words.intersection(
+                candidate_words
+            )
+        )
+
+        question_relevance = (
+            item_score
+            + direct_matches * 0.10
+            + expanded_matches * 0.03
+        )
+
+        relevant_chunks.append(
+            (
+                question_relevance,
+                candidate
+            )
+        )
+
+    relevant_chunks.sort(
         reverse=True,
         key=lambda item: item[0]
     )
 
-    score, best = ranked[0]
+    # Keep only the best 3 chunks.
+    selected_chunks = [
+        item[1]
+        for item in relevant_chunks[:3]
+    ]
+
+    # -----------------------------------------------------
+    # CONTEXT
+    # -----------------------------------------------------
+
+    context_parts = [
+        chunk["text"]
+        for chunk in selected_chunks
+    ]
+
+    context_text = "\n\n".join(
+        context_parts
+    )
+
+    # =====================================================
+    # RELATED DOCUMENTS
+    # =====================================================
 
     related = []
 
-    for _, candidate in ranked[1:12]:
+    for item in ranked[1:12]:
+
+        candidate = item[4]
+
+        candidate_source = (
+            candidate.get("source")
+        )
+
         if (
-            candidate["source"] != best["source"]
-            and candidate["source"] not in related
+            candidate_source
+            != best.get("source")
+            and candidate_source
+            not in related
         ):
+
             related.append(
-                candidate["source"]
+                candidate_source
             )
 
         if len(related) == 2:
             break
 
+    # =====================================================
+    # FINAL ANSWER
+    # =====================================================
+
+    answer = extract_answer(
+        context_text,
+        question_text
+    )
+
     return {
-        "answer": extract_answer(
-            best["text"],
-            query.question
+        "answer": answer,
+
+        "source": best.get(
+            "source"
         ),
-        "source": best["source"],
-        "file": best["file"],
-        "department": best["department"],
-        "excerpt": best["text"],
+
+        "file": best.get(
+            "file"
+        ),
+
+        "department": best.get(
+            "department"
+        ),
+
+        "document_id": best.get(
+            "document_id"
+        ),
+
+        "version": best.get(
+            "version"
+        ),
+
+        "status": best.get(
+            "status"
+        ),
+
+        "effective_date": best.get(
+            "effective_date"
+        ),
+
+        "review_date": best.get(
+            "review_date"
+        ),
+
+        "excerpt": context_text,
+
         "related": related,
-        "score": round(score, 3),
+
+        "score": round(
+            score,
+            3
+        ),
+
         "confidence": (
             "High"
-            if score > 0.25
+            if (
+                score > 0.25
+                and direct_core_match_count > 0
+            )
             else "Best available match"
         )
     }

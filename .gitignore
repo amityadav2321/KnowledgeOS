@@ -1,6 +1,18 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
+
+# Environment variables
 .env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
-.venv/
 *.pyc
+.venv/
+
+# VS Code
+.vscode/
