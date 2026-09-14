@@ -11,7 +11,7 @@ INTENT_TERMS = {
     "LEAVE_REQUEST": {"leave", "holiday", "absence", "hr", "annual leave", "casual leave"},
     "WFH_REQUEST": {"remote", "work from home", "wfh", "hybrid", "hr"},
     "ACCESS_REQUEST": {"access", "permission", "authorization", "manager", "security"},
-    "IT_SERVICE_REQUEST": {"it", "service desk", "hardware", "software", "support"},
+    "IT_SERVICE_REQUEST": {"it", "service desk", "hardware", "software", "support", "laptop", "desktop", "computer", "not working", "device", "troubleshooting", "repair"},
     "SECURITY_INCIDENT": {"security", "incident", "phishing", "malware", "breach", "soc"},
     "FACILITIES_REQUEST": {"facilities", "maintenance", "hazard", "safety", "repair"},
 }
@@ -21,8 +21,9 @@ DOMAIN_TERMS = {
     "REIMBURSEMENT_REQUEST": {"reimbursement policy", "expense reimbursement", "expense claim", "claim limit", "reimbursable"},
     "LEAVE_REQUEST": {"leave policy", "annual leave", "casual leave", "sick leave", "leave balance"},
     "WFH_REQUEST": {"wfh policy", "work from home policy", "remote work policy", "hybrid"},
+    "ACCESS_REQUEST": {"access control", "access request", "permission", "authorization", "account access"},
     "SECURITY_INCIDENT": {"security incident", "incident response", "phishing", "malware", "breach"},
-    "IT_SERVICE_REQUEST": {"it service", "service desk", "hardware request", "software support"},
+    "IT_SERVICE_REQUEST": {"it service", "service desk", "hardware request", "software support", "laptop", "desktop", "computer support", "device support", "troubleshooting", "repair procedure"},
     "FACILITIES_REQUEST": {"facilities", "maintenance", "safety", "repair"},
 }
 
@@ -38,18 +39,40 @@ def rerank_results(results, intent=None, department=None):
 
     ranked = []
     for result in results:
-        haystack = " ".join(str(result.get(key, "")) for key in (
-            "text", "title", "source", "department", "document_type"
-        )).lower()
+        text = str(result.get("text", "")).lower()
+        title = str(result.get("title", "")).lower()
+        source = str(result.get("source", "")).lower()
+        result_department = str(result.get("department", "")).strip().lower()
+        document_type = str(result.get("document_type", "")).lower()
+        haystack = " ".join((text, title, source, result_department, document_type))
+
         boost = 0.0
-        if department and department in haystack:
-            boost += 0.12
+
+        # Prefer an exact metadata department match over incidental mentions
+        # of a department name inside an unrelated document's body text.
+        if department and result_department == department:
+            boost += 0.22
+        elif department and department in haystack:
+            boost += 0.05
+
         if terms:
             matches = sum(1 for term in terms if term in haystack)
             boost += min(matches * 0.025, 0.15)
+
         if domain_terms:
             domain_matches = sum(1 for term in domain_terms if term in haystack)
-            boost += min(domain_matches * 0.04, 0.20)
+            boost += min(domain_matches * 0.05, 0.25)
+
+        # Document identity is a useful deterministic signal when the indexed
+        # source follows the enterprise document naming convention.
+        if department == "it" and (source.startswith("kos-it-") or "it service" in title):
+            boost += 0.12
+        elif department == "hr" and source.startswith("kos-hr-"):
+            boost += 0.12
+        elif department == "finance_procurement" and source.startswith("kos-fin-"):
+            boost += 0.12
+        elif department == "information_security" and source.startswith("kos-sec-"):
+            boost += 0.12
 
         if intent == "PURCHASE_REQUEST" and any(term in haystack for term in ("travel reimbursement", "expense reimbursement", "travel and expense")):
             boost -= 0.12
