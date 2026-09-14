@@ -1,6 +1,12 @@
 """Request-aware RAG context construction for KnowledgeOS."""
 
-from app.services.rag.context_builder import split_evidence, normalize
+from app.services.rag.context_builder import (
+    deduplicate_evidence,
+    deduplicate_results,
+    evidence_score,
+    normalize,
+    split_evidence,
+)
 from app.services.rag.retriever import search
 from app.services.rag.request_reranker import rerank_results
 
@@ -19,35 +25,18 @@ INTENT_DEPARTMENT = {
 
 def infer_request_intent(request: str):
     text = normalize(request).lower()
+    if not text:
+        return None
 
     patterns = (
-        ("PURCHASE_REQUEST", (
-            "purchase", "buy ", "procure", "order a ", "order an "
-        )),
-        ("REIMBURSEMENT_REQUEST", (
-            "reimbursement", "reimburse", "expense claim"
-        )),
-        ("LEAVE_REQUEST", (
-            "leave", "casual leave", "annual leave", "sick leave"
-        )),
-        ("WFH_REQUEST", (
-            "work from home", "wfh", "remote work", "hybrid work"
-        )),
-        ("ACCESS_REQUEST", (
-            "access request", "access to", "permission to", "grant access"
-        )),
-        ("SECURITY_INCIDENT", (
-            "security incident", "phishing", "malware",
-            "breach", "suspicious email"
-        )),
-        ("FACILITIES_REQUEST", (
-            "facility", "facilities", "maintenance",
-            "hazard", "safety issue"
-        )),
-        ("IT_SERVICE_REQUEST", (
-            "laptop", "desktop", "computer", "it support",
-            "service desk", "software issue"
-        )),
+        ("PURCHASE_REQUEST", ("purchase", "buy ", "procure", "order a ", "order an ")),
+        ("REIMBURSEMENT_REQUEST", ("reimbursement", "reimburse", "expense claim")),
+        ("LEAVE_REQUEST", ("leave", "casual leave", "annual leave", "sick leave")),
+        ("WFH_REQUEST", ("work from home", "wfh", "remote work", "hybrid work")),
+        ("ACCESS_REQUEST", ("access request", "access to", "permission to", "grant access")),
+        ("SECURITY_INCIDENT", ("security incident", "phishing", "malware", "breach", "suspicious email")),
+        ("FACILITIES_REQUEST", ("facility", "facilities", "maintenance", "hazard", "safety issue")),
+        ("IT_SERVICE_REQUEST", ("laptop", "desktop", "computer", "it support", "service desk", "software issue")),
     )
 
     for intent, terms in patterns:
@@ -58,112 +47,92 @@ def infer_request_intent(request: str):
 
 
 def build_request_context(question: str, top_k: int = 5):
-    """Retrieve and rerank enterprise evidence for an employee request."""
-
+    """Build focused RAG context while preserving generic evidence scoring."""
     question = normalize(question)
 
     if not question:
-        return {
-            "question": "",
-            "context": "",
-            "sources": [],
-            "results": []
-        }
+        return {"question": "", "context": "", "sources": [], "results": []}
 
     intent = infer_request_intent(question)
     department = INTENT_DEPARTMENT.get(intent)
 
-    results = search(
-        question,
-        top_k=max(top_k, 8)
-    )
+    # Retrieve a wider candidate set so request-aware reranking can improve
+    # ordering without replacing the underlying semantic/lexical retrieval.
+    results = search(question, top_k=max(top_k, 8))
+    if not results:
+        return {"question": question, "context": "", "sources": [], "results": []}
 
-    # Request-aware reranking
-    results = rerank_results(
-        results,
-        intent=intent,
-        department=department
-    )
+    results = deduplicate_results(results)
+    results = rerank_results(results, intent=intent, department=department)
 
     evidence = []
     seen = set()
 
     for result in results:
-        document_key = (
-            result.get("document_id", "Unknown"),
-            result.get("version", "Unknown")
-        )
+        document_id = result.get("document_id", "Unknown")
+        version = result.get("version", "Unknown")
 
-        for piece in split_evidence(
-            result.get("text", "")
-        ):
+        for piece in split_evidence(result.get("text", "")):
             piece = normalize(piece)
-
             if not piece:
                 continue
 
-            key = (
-                document_key,
-                piece.lower()
-            )
-
+            key = (document_id, version, piece.lower())
             if key in seen:
                 continue
-
             seen.add(key)
 
+            parent_score = float(result.get("score", 0.0))
+            base_evidence_score = evidence_score(question, piece, parent_score)
+            routing_boost = float(result.get("routing_relevance_boost", 0.0))
+
+            # Reranking is an additional signal, not a replacement for
+            # sentence-level evidence relevance.
+            combined_score = min(
+                1.0,
+                base_evidence_score + (routing_boost * 0.35)
+            )
+
             evidence.append({
-                "document_id": document_key[0],
-                "title": (
-                    result.get("title")
-                    or result.get("source")
-                    or "Unknown Document"
-                ),
-                "department": result.get(
-                    "department",
-                    "Unknown"
-                ),
-                "version": document_key[1],
-                "status": result.get(
-                    "status",
-                    "Unknown"
-                ),
-                "effective_date": result.get(
-                    "effective_date",
-                    "Unknown"
-                ),
+                "document_id": document_id,
+                "title": result.get("title") or result.get("source") or "Unknown Document",
+                "department": result.get("department", "Unknown"),
+                "version": version,
+                "status": result.get("status", "Unknown"),
+                "effective_date": result.get("effective_date", "Unknown"),
                 "text": piece,
-                "score": float(
-                    result.get("score", 0.0)
-                ),
-                "routing_relevance_boost": float(
-                    result.get(
-                        "routing_relevance_boost",
-                        0.0
-                    )
-                )
+                "score": parent_score,
+                "evidence_score": combined_score,
+                "base_evidence_score": base_evidence_score,
+                "routing_relevance_boost": routing_boost,
             })
 
-    # Highest request-aware relevance first
-    evidence.sort(
-        key=lambda item: (
-            item["routing_relevance_boost"],
-            item["score"]
-        ),
-        reverse=True
-    )
+    # Remove weak sentence-level evidence. This prevents fragments such as
+    # "standing." from becoming the sole grounding excerpt.
+    relevant_evidence = [
+        item for item in evidence
+        if item["base_evidence_score"] >= 0.20
+    ]
 
-    evidence = evidence[:12]
+    if not relevant_evidence:
+        relevant_evidence = sorted(
+            evidence,
+            key=lambda item: item["evidence_score"],
+            reverse=True,
+        )[:3]
+
+    relevant_evidence = deduplicate_evidence(relevant_evidence)
+    relevant_evidence.sort(
+        key=lambda item: item["evidence_score"],
+        reverse=True,
+    )
+    relevant_evidence = relevant_evidence[:12]
 
     formatted = []
-
     sources = []
     seen_sources = set()
 
-    for number, item in enumerate(
-        evidence,
-        start=1
-    ):
+    for number, item in enumerate(relevant_evidence, start=1):
         formatted.append(
             f"EVIDENCE {number}\n"
             f"Document ID: {item['document_id']}\n"
@@ -171,18 +140,14 @@ def build_request_context(question: str, top_k: int = 5):
             f"Department: {item['department']}\n"
             f"Version: {item['version']}\n"
             f"Status: {item['status']}\n"
-            f"Effective Date: {item['effective_date']}\n\n"
+            f"Effective Date: {item['effective_date']}\n"
+            f"Relevance Score: {item['evidence_score']:.4f}\n\n"
             f"Content:\n{item['text']}"
         )
 
-        source_key = (
-            item["document_id"],
-            item["version"]
-        )
-
+        source_key = (item["document_id"], item["version"])
         if source_key not in seen_sources:
             seen_sources.add(source_key)
-
             sources.append({
                 "document_id": item["document_id"],
                 "title": item["title"],
@@ -190,15 +155,12 @@ def build_request_context(question: str, top_k: int = 5):
                 "version": item["version"],
                 "status": item["status"],
                 "effective_date": item["effective_date"],
-                "score": round(
-                    item["score"],
-                    4
-                )
+                "score": round(item["evidence_score"], 4),
             })
 
     return {
         "question": question,
         "context": "\n\n".join(formatted),
         "sources": sources,
-        "results": evidence
+        "results": relevant_evidence,
     }
