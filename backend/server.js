@@ -18,16 +18,34 @@ import {
 
 const app = express();
 
-app.use(cors({
-  origin: /^http:\/\/(localhost|127\.0\.0\.1):\d+$/,
-  credentials: false
-}));
-app.use(express.json({ limit: '25mb' }));
-
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000';
 const PORT = Number(process.env.PORT || 5000);
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/knowledgeos';
 const JWT_SECRET = process.env.JWT_SECRET || 'knowledgeos-development-secret';
+
+const defaultAllowedOrigins = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173'
+];
+const configuredOrigins = String(process.env.FRONTEND_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const allowedOrigins = new Set([...defaultAllowedOrigins, ...configuredOrigins]);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    return callback(new Error(`CORS origin not allowed: ${origin}`));
+  },
+  methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  optionsSuccessStatus: 204,
+  credentials: false
+}));
+app.use(express.json({ limit: '25mb' }));
 
 function normalizeDepartment(value) {
   const normalized = String(value || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
@@ -187,6 +205,9 @@ app.get('/api/requests', authenticate, async (req, res, next) => {
 
 app.use((error, _req, res, _next) => {
   console.error(error);
+  if (String(error.message || '').startsWith('CORS origin not allowed:')) {
+    return res.status(403).json({ message: error.message });
+  }
   res.status(error.status || 500).json({ message: error.message || 'Internal server error' });
 });
 
