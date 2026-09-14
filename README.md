@@ -1,154 +1,213 @@
 # KnowledgeOS
 
-KnowledgeOS is an enterprise knowledge management system that provides answers from internal company documents using a RAG-based AI service.
+AI-assisted enterprise knowledge intelligence and workflow platform using React, Node.js, MongoDB, FastAPI, Semantic Search, RAG, and Gemini.
+
+> **Status:** Knowledge Intelligence ✅ Completed | Workflow Automation 🔄 In Development
 
 ## Tech Stack
 
 - Frontend: React, Vite, Tailwind CSS
-- Backend: Node.js, Express.js, MongoDB
-- AI Service: Python, FastAPI, RAG
-- Authentication: JWT
-
-## Project Structure
-
-KnowledgeOS/
-├── frontend/        # React frontend
-├── backend/         # Express backend + MongoDB
-├── ai-service/      # FastAPI + RAG service
-├── data/documents/  # Enterprise PDF documents
-└── documents/       # Document files
+- Backend: Node.js, Express.js, MongoDB, Mongoose, JWT
+- AI Service: Python, FastAPI, Sentence Transformers, RAG
+- AI: Google Gemini
+- Embeddings: `all-MiniLM-L6-v2` (384 dimensions)
+- Vector Store: NumPy
 
 ## Requirements
 
-Install the following:
-
+- Git
 - Node.js
 - pnpm
 - Python 3
 - MongoDB
 
-## Environment Variables
+## Installation
+
+### 1. Clone
+
+```bash
+git clone <REPOSITORY_URL>
+cd KnowledgeOS
+```
+
+### 2. Backend
+
+```bash
+cd backend
+pnpm install
+```
 
 Create `backend/.env`:
 
-MONGODB_URI=your_mongodb_connection_string
+```env
+MONGODB_URI=mongodb://127.0.0.1:27017/knowledgeos
 JWT_SECRET=your_secret_key
 PORT=5000
+```
 
-Create/configure `ai-service/.env` with the required AI service configuration.
+Run:
 
-Do not commit `.env` files or API keys.
+```bash
+pnpm seed
+pnpm dev
+```
 
-## Installation
+### 3. AI Service
 
-### Frontend
+Open a new terminal:
 
-    cd frontend
-    pnpm install
+```bash
+cd ai-service
+python -m venv .venv
+```
 
-### Backend
+Windows:
 
-    cd backend
-    pnpm install
+```powershell
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
 
-### AI Service
+For Gemini:
 
-    cd ai-service
-    python -m venv .venv
-    .venv\Scripts\Activate.ps1
-    pip install -r requirements.txt
+```powershell
+$env:GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+$env:KNOWLEDGEOS_GENERATOR="gemini"
+```
 
-## Running the Project
+Start:
 
-KnowledgeOS uses three services. Run each service in a separate terminal.
+```powershell
+uvicorn main:app --reload --port 8000
+```
 
-### 1. Backend
+If Gemini quota is unavailable:
 
-    cd backend
-    pnpm dev
+```powershell
+$env:KNOWLEDGEOS_GENERATOR="local"
+```
 
-Backend:
+### 4. Frontend
 
-    http://localhost:5000
+Open another terminal:
 
-Health check:
+```bash
+cd frontend
+pnpm install
+pnpm dev
+```
 
-    http://localhost:5000/api/health
+Open: http://localhost:5173
 
-Expected response:
+## Services
 
-    {"status":"ok"}
+- Frontend: http://localhost:5173
+- Backend: http://localhost:5000
+- AI Service: http://127.0.0.1:8000
+- FastAPI Docs: http://127.0.0.1:8000/docs
 
-### 2. AI Service
+## Knowledge Intelligence
 
-    cd ai-service
-    .venv\Scripts\Activate.ps1
+```text
+PDF Documents
+     ↓
+Text Extraction
+     ↓
+Metadata & Version Handling
+     ↓
+Chunking
+     ↓
+Embeddings
+     ↓
+Vector Store
+     ↓
+Semantic Search
+     ↓
+RAG Context
+     ↓
+Gemini / Local Generator
+     ↓
+Grounded Answer + Source
+```
 
-Start the FastAPI service using the current project configuration.
+Current dataset: **23 PDFs, 192 chunks, 384-dimensional embeddings.**
 
-AI Service:
+Implemented:
 
-    http://127.0.0.1:8000
+- PDF ingestion
+- Metadata extraction
+- Text cleaning and chunking
+- Embeddings and vector store
+- Semantic search
+- RAG
+- Gemini integration
+- Version detection
+- Reliability analysis
+- Textual change detection
+- Source-document linking
+- Knowledge Assistant UI
 
-Knowledge Search API:
+## Testing
 
-    POST http://127.0.0.1:8000/search
+From `ai-service`:
 
-### 3. Frontend
+```bash
+python test_ingestion.py
+python test_versions.py
+python test_reliability.py
+python test_conflict.py
+python test_rag_handoff.py
+python test_vector_store.py
+```
 
-    cd frontend
-    pnpm dev
+Current ingestion result:
 
-Frontend:
-
-    http://localhost:5173
-
-## Using the Application
-
-After starting all three services, open:
-
-    http://localhost:5173
-
-Login and open the AI Knowledge Assistant.
-
-Example questions:
-
-- How many annual privilege leave days do employees get?
-- Can casual leave be carried forward?
-- When do I need a medical certificate?
-- How do I request a company laptop?
-- What is the reimbursement policy?
-- How do I configure the VPN?
-
-The frontend sends questions to the FastAPI AI service, which retrieves relevant information from the indexed enterprise documents and returns the answer with source and document metadata.
-
-## RAG Knowledge Store
-
-The current indexed knowledge store is located at:
-
-    ai-service/vector_store/
-
-It contains:
-
-    embeddings.npy
-    metadata.json
-
-The enterprise documents are stored under:
-
-    data/documents/
+```text
+PDFs found: 23
+Successful: 23
+Failed: 0
+Total chunks: 192
+```
 
 ## Backend APIs
 
-    GET  /api/health
-    POST /api/auth/login
-    GET  /api/auth/me
-    POST /api/requests
-    GET  /api/requests
-    PATCH /api/requests/:id/decision
+```text
+GET    /api/health
+POST   /api/auth/login
+GET    /api/auth/me
+POST   /api/requests
+GET    /api/requests
+PATCH  /api/requests/:id/decision
+```
 
-## Important
+## Project Structure
 
-- Keep `.env` files private.
-- Do not commit API keys or database credentials.
-- The current RAG/retrieval implementation is the completed baseline for the project.
-- Do not modify the RAG/retrieval logic unless required during final review.
+```text
+KnowledgeOS/
+├── frontend/
+├── backend/
+├── ai-service/
+├── data/documents/
+├── documents/
+├── docs/
+├── .gitignore
+├── package.json
+└── README.md
+```
+
+## Development Status
+
+- Knowledge Intelligence: ✅ Completed
+- Workflow Automation: 🔄 In Development
+- Final Integration: ⏳ Pending
+- Final Testing: ⏳ Pending
+
+## Security
+
+Never commit `.env` files, API keys, passwords, JWT secrets, or database credentials.
+
+Each developer should use their own Gemini API key.
+
+## License
+
+Academic major project — KnowledgeOS.
