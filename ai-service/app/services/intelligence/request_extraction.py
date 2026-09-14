@@ -87,15 +87,13 @@ def extract_device_type(text):
 
 
 def deterministic_enrichment(request, analysis):
-    """Fill high-confidence fields explicitly present in the employee request."""
+    """Fill explicit request fields and keep explanations free of invented policy decisions."""
     knowledge_question = looks_like_knowledge_question(request)
     intent = infer_intent(request)
     amount = extract_amount(request)
     item = extract_item(request)
     device = extract_device_type(request)
 
-    # A policy/process question must remain informational even when it
-    # contains workflow vocabulary such as "leave" or "access".
     if knowledge_question or analysis.intent == "KNOWLEDGE_QUERY":
         analysis.intent = "KNOWLEDGE_QUERY"
         analysis.action_required = False
@@ -121,13 +119,14 @@ def deterministic_enrichment(request, analysis):
     elif explicit == 1:
         analysis.confidence = max(analysis.confidence, 0.75)
 
-    if not analysis.explanation or analysis.explanation == "No explanation available":
-        if knowledge_question:
-            analysis.explanation = "This is an informational policy/process question; no organizational workflow is being started."
-        elif intent == "PURCHASE_REQUEST" and amount is not None:
-            item_text = analysis.entities.item or "item"
-            analysis.explanation = f"Detected a purchase request for {item_text} with amount ₹{amount:,.0f}; workflow routing is handled by the policy engine."
-        elif intent:
-            analysis.explanation = f"Detected {intent.replace('_', ' ').lower()}; workflow routing is handled by the policy engine."
+    # Explanations are deterministic understanding summaries. Policy claims,
+    # thresholds, approvals, and routing reasons belong to the policy engine.
+    if knowledge_question or analysis.intent == "KNOWLEDGE_QUERY":
+        analysis.explanation = "This is an informational policy/process question; no organizational workflow is being started."
+    elif intent == "PURCHASE_REQUEST" and amount is not None:
+        item_text = analysis.entities.item or "item"
+        analysis.explanation = f"Detected a purchase request for {item_text} with amount ₹{amount:,.0f}; workflow routing is handled by the policy engine."
+    elif intent:
+        analysis.explanation = f"Detected {intent.replace('_', ' ').lower()}; workflow routing is handled by the policy engine."
 
     return analysis
