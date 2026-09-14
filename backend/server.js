@@ -22,7 +22,7 @@ app.use(cors({
   origin: /^http:\/\/(localhost|127\.0\.0\.1):\d+$/,
   credentials: false
 }));
-app.use(express.json());
+app.use(express.json({ limit: '25mb' }));
 
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000';
 const PORT = Number(process.env.PORT || 5000);
@@ -31,14 +31,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'knowledgeos-development-secret';
 
 function normalizeDepartment(value) {
   const normalized = String(value || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
-  const aliases = {
-    FINANCE: 'FINANCE_PROCUREMENT',
-    PROCUREMENT: 'FINANCE_PROCUREMENT',
-    SECURITY: 'INFORMATION_SECURITY',
-    INFOSEC: 'INFORMATION_SECURITY',
-    FACILITIES: 'ADMINISTRATION_FACILITIES',
-    ADMINISTRATION: 'ADMINISTRATION_FACILITIES'
-  };
+  const aliases = { FINANCE: 'FINANCE_PROCUREMENT', PROCUREMENT: 'FINANCE_PROCUREMENT', SECURITY: 'INFORMATION_SECURITY', INFOSEC: 'INFORMATION_SECURITY', FACILITIES: 'ADMINISTRATION_FACILITIES', ADMINISTRATION: 'ADMINISTRATION_FACILITIES' };
   return aliases[normalized] || normalized;
 }
 
@@ -61,59 +54,29 @@ async function analyzeWithAI(requestText, topK = 5) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
   try {
-    const response = await fetch(`${AI_SERVICE_URL}/intelligence/analyze-request`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ request: requestText, top_k: topK }),
-      signal: controller.signal
-    });
+    const response = await fetch(`${AI_SERVICE_URL}/intelligence/analyze-request`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request: requestText, top_k: topK }), signal: controller.signal });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.detail || `AI service returned ${response.status}`);
     return payload;
-  } finally {
-    clearTimeout(timeout);
-  }
+  } finally { clearTimeout(timeout); }
 }
 
 function buildKnowledgeEvidence(sources = []) {
-  return Array.isArray(sources) ? sources.map((source) => ({
-    source: source.source || source.document_id || 'Knowledge Base',
-    title: source.title || source.document_id || 'Knowledge document',
-    excerpt: source.excerpt || source.content || '',
-    relevance: Number(source.relevance ?? source.score ?? 0),
-    documentVersion: source.document_version || source.version || null
-  })) : [];
+  return Array.isArray(sources) ? sources.map((source) => ({ source: source.source || source.document_id || 'Knowledge Base', title: source.title || source.document_id || 'Knowledge document', excerpt: source.excerpt || source.content || '', relevance: Number(source.relevance ?? source.score ?? 0), documentVersion: source.document_version || source.version || null })) : [];
 }
 
 function normalizeStages(stages = []) {
-  return Array.isArray(stages) ? stages.map((stage) => ({
-    key: stage.key,
-    role: stage.role,
-    department: stage.department || null,
-    type: stage.type,
-    status: stage.status || 'PENDING',
-    assignedTo: stage.assignedTo || null,
-    decision: stage.decision || null,
-    decisionNote: stage.decisionNote || '',
-    startedAt: stage.startedAt || null,
-    completedAt: stage.completedAt || null
-  })) : [];
+  return Array.isArray(stages) ? stages.map((stage) => ({ key: stage.key, role: stage.role, department: stage.department || null, type: stage.type, status: stage.status || 'PENDING', assignedTo: stage.assignedTo || null, decision: stage.decision || null, decisionNote: stage.decisionNote || '', startedAt: stage.startedAt || null, completedAt: stage.completedAt || null })) : [];
 }
 
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'knowledgeos-backend', time: new Date().toISOString() });
-});
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'knowledgeos-backend', time: new Date().toISOString() }));
 
 app.post('/api/auth/login', async (req, res, next) => {
   try {
     const { email, password } = req.body || {};
     if (!email || !password) return res.status(400).json({ message: 'Email and password are required' });
-
     const user = await User.findOne({ email: String(email).trim().toLowerCase(), active: true });
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-      return res.status(401).json({ message: 'Invalid email or password' });
-    }
-
+    if (!user || !(await bcrypt.compare(password, user.passwordHash))) return res.status(401).json({ message: 'Invalid email or password' });
     const token = jwt.sign({ id: user._id.toString(), role: user.role, department: user.department, name: user.name }, JWT_SECRET, { expiresIn: '8h' });
     res.json({ token, user: { id: user._id, name: user.name, email: user.email, role: user.role, department: user.department } });
   } catch (error) { next(error); }
@@ -127,25 +90,37 @@ app.get('/api/auth/me', authenticate, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.post('/api/knowledge/upload', authenticate, authorizeAny(['Knowledge Administrator', 'System Administrator']), async (req, res, next) => {
+  try {
+    const { filename, content_base64 } = req.body || {};
+    if (!filename || !content_base64) return res.status(400).json({ message: 'filename and content_base64 are required' });
+    const response = await fetch(`${AI_SERVICE_URL}/knowledge/upload`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename, content_base64 }), signal: AbortSignal.timeout(120000) });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) return res.status(response.status).json({ message: payload.detail || 'Document upload failed' });
+    res.status(201).json(payload);
+  } catch (error) { next(error); }
+});
+
+app.post('/api/knowledge/reindex', authenticate, authorizeAny(['Knowledge Administrator', 'System Administrator']), async (_req, res, next) => {
+  try {
+    const response = await fetch(`${AI_SERVICE_URL}/knowledge/reindex`, { method: 'POST', signal: AbortSignal.timeout(120000) });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) return res.status(response.status).json({ message: payload.detail || 'Knowledge reindex failed' });
+    res.json(payload);
+  } catch (error) { next(error); }
+});
+
 app.post('/api/requests/analyze', authenticate, authorize('Employee'), async (req, res, next) => {
   try {
     const { request, top_k = 5 } = req.body || {};
     if (!request || String(request).trim().length < 3) return res.status(400).json({ message: 'Request must be at least 3 characters' });
-
     const ai = await analyzeWithAI(String(request).trim(), top_k);
     const analysis = ai.analysis || {};
     const intent = analysis.intent || 'UNKNOWN';
     const department = normalizeDepartment(analysis.department);
-
-    if (intent === 'KNOWLEDGE_QUERY' || normalizeBoolean(analysis.action_required) === false) {
-      return res.json({ analysis: { ...analysis, department, action_required: false }, sources: buildKnowledgeEvidence(ai.sources), workflow: null, message: 'Knowledge query detected; no workflow was created.' });
-    }
-
+    if (intent === 'KNOWLEDGE_QUERY' || normalizeBoolean(analysis.action_required) === false) return res.json({ analysis: { ...analysis, department, action_required: false }, sources: buildKnowledgeEvidence(ai.sources), workflow: null, message: 'Knowledge query detected; no workflow was created.' });
     const workflow = resolveWorkflow({ intent, entities: analysis.entities || {}, priority: normalizePriority(analysis.priority) });
-    if (department && workflow.department && normalizeDepartment(workflow.department) !== department) {
-      workflow.routingMetadata.departmentMismatch = { detected: department, workflow: normalizeDepartment(workflow.department) };
-    }
-
+    if (department && workflow.department && normalizeDepartment(workflow.department) !== department) workflow.routingMetadata.departmentMismatch = { detected: department, workflow: normalizeDepartment(workflow.department) };
     res.json({ analysis: { ...analysis, department, action_required: true }, sources: buildKnowledgeEvidence(ai.sources), workflow });
   } catch (error) { next(error); }
 });
@@ -154,41 +129,16 @@ app.post('/api/requests', authenticate, authorize('Employee'), async (req, res, 
   try {
     const { request, top_k = 5 } = req.body || {};
     if (!request || String(request).trim().length < 3) return res.status(400).json({ message: 'Request must be at least 3 characters' });
-
     const rawRequest = String(request).trim();
     const ai = await analyzeWithAI(rawRequest, top_k);
     const analysis = ai.analysis || {};
     const intent = analysis.intent || 'UNKNOWN';
     const department = normalizeDepartment(analysis.department);
-
-    if (intent === 'KNOWLEDGE_QUERY' || normalizeBoolean(analysis.action_required) === false) {
-      return res.status(422).json({ message: 'This is a knowledge question, not an actionable workflow request.', analysis, sources: buildKnowledgeEvidence(ai.sources) });
-    }
-
+    if (intent === 'KNOWLEDGE_QUERY' || normalizeBoolean(analysis.action_required) === false) return res.status(422).json({ message: 'This is a knowledge question, not an actionable workflow request.', analysis, sources: buildKnowledgeEvidence(ai.sources) });
     const workflow = resolveWorkflow({ intent, entities: analysis.entities || {}, priority: normalizePriority(analysis.priority) });
     const stages = normalizeStages(workflow.stages);
     const employee = await User.findById(req.user.id).select('-passwordHash');
-
-    const created = await Request.create({
-      rawRequest,
-      intent,
-      department: department || workflow.department,
-      entities: analysis.entities || {},
-      confidence: Number(analysis.confidence || 0),
-      actionRequired: normalizeBoolean(analysis.action_required, true),
-      knowledgeEvidence: buildKnowledgeEvidence(ai.sources),
-      workflowId: workflow.workflowId,
-      workflowVersion: workflow.workflowVersion,
-      currentStage: workflow.currentStage,
-      stages,
-      status: stages.some((stage) => stage.status === 'ACTIVE') ? 'IN_PROGRESS' : 'PENDING',
-      createdBy: employee._id,
-      employee: employee._id,
-      requestType: intent,
-      reason: rawRequest,
-      auditTrail: [{ action: 'REQUEST_CREATED', actor: employee._id, details: { intent, department, workflowId: workflow.workflowId }, timestamp: new Date() }]
-    });
-
+    const created = await Request.create({ rawRequest, intent, department: department || workflow.department, entities: analysis.entities || {}, confidence: Number(analysis.confidence || 0), actionRequired: normalizeBoolean(analysis.action_required, true), knowledgeEvidence: buildKnowledgeEvidence(ai.sources), workflowId: workflow.workflowId, workflowVersion: workflow.workflowVersion, currentStage: workflow.currentStage, stages, status: stages.some((stage) => stage.status === 'ACTIVE') ? 'IN_PROGRESS' : 'PENDING', createdBy: employee._id, employee: employee._id, requestType: intent, reason: rawRequest, auditTrail: [{ action: 'REQUEST_CREATED', actor: employee._id, details: { intent, department, workflowId: workflow.workflowId }, timestamp: new Date() }] });
     res.status(201).json({ request: await Request.findById(created._id).populate('createdBy employee', '-passwordHash'), analysis, workflow });
   } catch (error) { next(error); }
 });
@@ -205,14 +155,11 @@ async function handleWorkflowAction(req, res, next) {
   try {
     const { action, note = '' } = req.body || {};
     if (!['APPROVE', 'REJECT', 'PROCESS', 'ESCALATE'].includes(action)) return res.status(400).json({ message: 'Unsupported workflow action' });
-
     const request = await Request.findById(req.params.id);
     if (!request) return res.status(404).json({ message: 'Request not found' });
-
     const stage = request.stages.find((item) => item.key === request.currentStage && item.status === 'ACTIVE');
     if (!stage) return res.status(409).json({ message: 'Request has no active workflow stage' });
     if (!canActOnStage(stage, req.user)) return res.status(403).json({ message: 'You are not authorized to act on this workflow stage' });
-
     const result = advanceWorkflow(request.stages, stage.key, action);
     stage.assignedTo = req.user.id;
     stage.decisionNote = String(note || '');
@@ -221,9 +168,7 @@ async function handleWorkflowAction(req, res, next) {
     request.status = result.status;
     request.decisionHistory.push({ stage: stage.key, action, performedBy: req.user.id, note: String(note || ''), timestamp: new Date() });
     request.auditTrail.push({ action: `WORKFLOW_${action}`, actor: req.user.id, details: { stage: stage.key, note: String(note || '') }, timestamp: new Date() });
-    if (result.status === 'REJECTED') request.decisionNote = String(note || '');
-    if (result.status === 'COMPLETED') request.decisionNote = String(note || '');
-
+    if (result.status === 'REJECTED' || result.status === 'COMPLETED') request.decisionNote = String(note || '');
     await request.save();
     res.json({ request: await Request.findById(request._id).populate('createdBy employee', '-passwordHash'), workflow: result });
   } catch (error) { next(error); }
