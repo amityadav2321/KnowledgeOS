@@ -306,16 +306,6 @@ def searchable_text(item):
 def keyword_score(query, item):
     """
     Calculate meaningful keyword overlap.
-
-    Example:
-
-        Query:
-            casual leave carry forward
-
-        Document:
-            Casual Leave ... carry-forward
-
-    receives a strong keyword score.
     """
 
     keywords = query_keywords(
@@ -355,10 +345,7 @@ def extract_phrases(text):
 
     phrases = []
 
-    # ------------------------------------------------------
     # Two-word phrases
-    # ------------------------------------------------------
-
     for i in range(
         len(words) - 1
     ):
@@ -377,10 +364,7 @@ def extract_phrases(text):
                 " ".join(group)
             )
 
-    # ------------------------------------------------------
     # Three-word phrases
-    # ------------------------------------------------------
-
     for i in range(
         len(words) - 2
     ):
@@ -438,8 +422,6 @@ def exact_match_score(query, item):
     """
     Detect exact question and meaningful
     phrase matches.
-
-    No domain-specific rules are used.
     """
 
     q = normalize(
@@ -455,17 +437,11 @@ def exact_match_score(query, item):
 
     score = 0.0
 
-    # ------------------------------------------------------
     # Full question match
-    # ------------------------------------------------------
-
     if q in text:
         score += 0.60
 
-    # ------------------------------------------------------
     # Meaningful phrase matches
-    # ------------------------------------------------------
-
     phrases = extract_phrases(
         query
     )
@@ -499,15 +475,6 @@ def exact_match_score(query, item):
 def question_type(query):
     """
     Identify the general type of question.
-
-    Types:
-
-        quantity
-        procedure
-        yes_no
-        information
-        general
-        unknown
     """
 
     q = normalize(
@@ -517,19 +484,11 @@ def question_type(query):
     if not q:
         return "unknown"
 
-    # ------------------------------------------------------
-    # Quantity
-    # ------------------------------------------------------
-
     if re.search(
         r"\bhow\s+(many|much|long|often)\b",
         q
     ):
         return "quantity"
-
-    # ------------------------------------------------------
-    # Procedure
-    # ------------------------------------------------------
 
     if re.search(
         r"\b("
@@ -543,10 +502,6 @@ def question_type(query):
     ):
         return "procedure"
 
-    # ------------------------------------------------------
-    # Yes / No
-    # ------------------------------------------------------
-
     if re.match(
         r"^\s*("
         r"can|could|may|might|is|are|was|were|"
@@ -556,10 +511,6 @@ def question_type(query):
         q
     ):
         return "yes_no"
-
-    # ------------------------------------------------------
-    # Information
-    # ------------------------------------------------------
 
     if re.match(
         r"^\s*(what|which|who|where|when|why)\b",
@@ -580,10 +531,6 @@ def detect_question_type_from_text(text):
         text
     ).lower()
 
-    # ------------------------------------------------------
-    # Quantity evidence
-    # ------------------------------------------------------
-
     if re.search(
         r"\b\d+(?:\.\d+)?\s*"
         r"(days?|weeks?|months?|years?|hours?|"
@@ -591,10 +538,6 @@ def detect_question_type_from_text(text):
         value
     ):
         return "quantity"
-
-    # ------------------------------------------------------
-    # Procedure evidence
-    # ------------------------------------------------------
 
     if re.search(
         r"\b("
@@ -607,10 +550,6 @@ def detect_question_type_from_text(text):
         value
     ):
         return "procedure"
-
-    # ------------------------------------------------------
-    # Yes / No evidence
-    # ------------------------------------------------------
 
     if re.search(
         r"\b("
@@ -671,10 +610,9 @@ def calculate_score(
 
     Weighting:
 
-        Semantic similarity : 50%
+        Semantic similarity : 60%
         Keyword overlap     : 25%
         Phrase matching     : 10%
-        Question type       : 10%
         Exact matching      : 5%
     """
 
@@ -707,10 +645,9 @@ def calculate_score(
     )
 
     score = (
-        semantic * 0.50
+        semantic * 0.60
         + keyword * 0.25
         + phrase * 0.10
-        + qtype * 0.10
         + exact * 0.05
     )
 
@@ -793,30 +730,10 @@ def search(
 ):
     """
     Generic KnowledgeOS RAG retriever.
-
-    Retrieval uses:
-
-        1. Semantic similarity
-        2. Keyword overlap
-        3. Phrase matching
-        4. Question type
-        5. Exact matching
-        6. Latest Active document version
-
-    There are no question-specific hardcoded
-    retrieval rules.
     """
-
-    # ------------------------------------------------------
-    # Validate query
-    # ------------------------------------------------------
 
     if not query or not query.strip():
         return []
-
-    # ------------------------------------------------------
-    # Validate top_k
-    # ------------------------------------------------------
 
     try:
         top_k = int(top_k)
@@ -829,20 +746,12 @@ def search(
     if top_k <= 0:
         return []
 
-    # ------------------------------------------------------
-    # Load vector store
-    # ------------------------------------------------------
-
     embeddings, metadata = (
         load_vector_store()
     )
 
     if not metadata:
         return []
-
-    # ------------------------------------------------------
-    # Select latest Active versions
-    # ------------------------------------------------------
 
     eligible_ids = (
         get_eligible_versions(
@@ -861,20 +770,17 @@ def search(
         dtype=np.float32
     )
 
-    # ------------------------------------------------------
-    # Normalize query vector
-    # ------------------------------------------------------
-
     query_norm = np.linalg.norm(
         query_vector
     )
 
-    if query_norm > 0:
+    if query_norm == 0:
+        return []
 
-        query_vector = (
-            query_vector
-            / query_norm
-        )
+    query_vector = (
+        query_vector
+        / query_norm
+    )
 
     # ------------------------------------------------------
     # Normalize stored embeddings
@@ -906,17 +812,12 @@ def search(
         @ query_vector
     )
 
-    # ------------------------------------------------------
-    # Score eligible chunks
-    # ------------------------------------------------------
-
     results = []
 
     for index, item in enumerate(
         metadata
     ):
 
-        # Ignore superseded versions
         if id(item) not in eligible_ids:
             continue
 
@@ -932,6 +833,17 @@ def search(
 
         result = dict(
             item
+        )
+
+        # --------------------------------------------------
+        # IMPORTANT:
+        # Vector metadata currently stores the PDF name
+        # under "file". Expose it as "source_file" too.
+        # --------------------------------------------------
+
+        result["source_file"] = (
+            item.get("source_file")
+            or item.get("file")
         )
 
         result.update(
@@ -951,7 +863,7 @@ def search(
     )
 
     # ------------------------------------------------------
-    # Sort by relevance
+    # Sort by final score
     # ------------------------------------------------------
 
     results.sort(
@@ -971,10 +883,104 @@ def search(
         ),
         reverse=True
     )
-    
 
     # ------------------------------------------------------
-    # Return top K
+    # Relevance filtering
     # ------------------------------------------------------
 
-    return results[:top_k]
+    strong_results = []
+
+    for result in results:
+
+        semantic = float(
+            result.get(
+                "semantic_score",
+                0
+            )
+        )
+
+        keyword = float(
+            result.get(
+                "keyword_score",
+                0
+            )
+        )
+
+        phrase = float(
+            result.get(
+                "phrase_score",
+                0
+            )
+        )
+
+        exact = float(
+            result.get(
+                "exact_match_score",
+                0
+            )
+        )
+
+        final_score = float(
+            result.get(
+                "score",
+                0
+            )
+        )
+
+        # Strong semantic match
+        if semantic >= 0.50:
+            strong_results.append(
+                result
+            )
+            continue
+
+        # Moderate semantic match with
+        # lexical support
+        if (
+            semantic >= 0.35
+            and (
+                keyword > 0
+                or phrase > 0
+                or exact > 0
+            )
+        ):
+            strong_results.append(
+                result
+            )
+            continue
+
+        # --------------------------------------------------
+        # Strong lexical match.
+        #
+        # This handles questions such as:
+        #
+        # "How many casual leaves do I get?"
+        #
+        # when the embedding similarity is lower but
+        # the actual document contains the key terms.
+        # --------------------------------------------------
+
+        if (
+            keyword >= 0.50
+            and final_score >= 0.20
+        ):
+            strong_results.append(
+                result
+            )
+            continue
+
+        if (
+            phrase >= 0.50
+            and final_score >= 0.20
+        ):
+            strong_results.append(
+                result
+            )
+            continue
+
+        if exact >= 0.40:
+            strong_results.append(
+                result
+            )
+
+    return strong_results[:top_k]

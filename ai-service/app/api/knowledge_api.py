@@ -16,7 +16,7 @@ router = APIRouter(
 )
 
 
-ROOT = Path("../data/documents")
+ROOT = ROOT = Path(__file__).resolve().parents[3] / "data" / "documents"
 
 
 @router.get("/document")

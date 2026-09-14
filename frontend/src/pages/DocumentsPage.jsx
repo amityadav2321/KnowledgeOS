@@ -75,17 +75,22 @@ export default function DocumentsPage() {
         (document) => document.status?.toLowerCase() === "active",
       );
 
-      const latestActiveVersion = activeVersions.sort((a, b) => {
+      const sortedActiveVersions = [...activeVersions].sort((a, b) => {
         const versionA = parseFloat(a.version) || 0;
         const versionB = parseFloat(b.version) || 0;
 
         return versionB - versionA;
-      })[0];
+      });
+
+      const latestActiveVersion = sortedActiveVersions[0];
+
+      const multipleActive = activeVersions.length > 1;
 
       reliability[documentId] = {
         totalVersions: versions.length,
         activeVersions: activeVersions.length,
-        multipleActive: activeVersions.length > 1,
+        multipleActive,
+        requiresReview: multipleActive,
         latestActiveVersion: latestActiveVersion?.version || null,
       };
     });
@@ -285,17 +290,32 @@ export default function DocumentsPage() {
                   </div>
 
                   {reliabilityByDocumentId[document.document_id]
-                    ?.multipleActive &&
+                    ?.requiresReview &&
                     reliabilityByDocumentId[document.document_id]
                       ?.latestActiveVersion === document.version && (
-                      <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                      <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
                         <p className="text-sm font-semibold text-amber-700">
-                          ⚠ Multiple Active Versions
+                          ⚠️ Multiple Active Versions
                         </p>
 
                         <p className="mt-1 text-xs text-amber-600">
-                          Review required for this document.
+                          This document has{" "}
+                          {
+                            reliabilityByDocumentId[document.document_id]
+                              .activeVersions
+                          }{" "}
+                          active versions. Administrative review is required.
                         </p>
+
+                        <div className="mt-2 text-xs text-amber-700">
+                          <span className="font-semibold">
+                            Latest active version:
+                          </span>{" "}
+                          {
+                            reliabilityByDocumentId[document.document_id]
+                              .latestActiveVersion
+                          }
+                        </div>
                       </div>
                     )}
 
@@ -317,7 +337,7 @@ export default function DocumentsPage() {
                   </div>
 
                   <a
-                    href={`/documents/${document.source_file}`}
+                    href={`${window.location.origin}/documents/${document.source_file}`}
                     target="_blank"
                     rel="noreferrer"
                     className="

@@ -1342,6 +1342,130 @@ def clean_sources(
 # ==========================================================
 # GENERATE LOCAL ANSWER
 # ==========================================================
+def evidence_can_answer_question(
+    question: str,
+    selected: list[dict]
+) -> bool:
+    """
+    Final answerability check.
+
+    This check is intentionally conservative:
+    - Very weak retrieval evidence is rejected.
+    - Evidence must share meaningful terms with the question.
+    - Known intent terms can establish answerability.
+    """
+
+    if not selected:
+        return False
+
+    q = normalize(question).lower()
+
+    # ------------------------------------------------------
+    # 1. Get strongest retrieval/evidence score
+    # ------------------------------------------------------
+
+    scores = []
+
+    for item in selected:
+
+        try:
+            score = float(
+                item.get(
+                    "score",
+                    0.0
+                )
+            )
+        except (
+            TypeError,
+            ValueError
+        ):
+            score = 0.0
+
+        scores.append(score)
+
+    if not scores:
+        return False
+
+    best_score = max(scores)
+
+    # Reject clearly weak semantic matches.
+    if best_score < 0.25:
+        return False
+
+    # ------------------------------------------------------
+    # 2. Collect evidence text
+    # ------------------------------------------------------
+
+    evidence_text = " ".join(
+        normalize(
+            item.get(
+                "text",
+                ""
+            )
+        )
+        for item in selected
+    ).lower()
+
+    if not evidence_text:
+        return False
+
+    # ------------------------------------------------------
+    # 3. Known intent = strong evidence signal
+    # ------------------------------------------------------
+
+    intent = question_intent(q)
+
+    intent_terms = INTENT_TERMS.get(
+        intent,
+        []
+    )
+
+    intent_matches = 0
+
+    for term in intent_terms:
+
+        if term.lower() in evidence_text:
+            intent_matches += 1
+
+    # If the question has a recognized domain intent
+    # and the evidence contains its terms, allow it.
+    if intent != "general" and intent_matches > 0:
+        return True
+
+    # ------------------------------------------------------
+    # 4. Generic lexical overlap
+    # ------------------------------------------------------
+
+    q_words = question_keywords(q)
+
+    evidence_words = tokenize(
+        evidence_text
+    )
+
+    if not q_words:
+        return False
+
+    overlap = q_words.intersection(
+        evidence_words
+    )
+
+    overlap_ratio = (
+        len(overlap) / len(q_words)
+    )
+
+    # Require only modest lexical overlap.
+    # This avoids rejecting valid semantic matches.
+    if overlap_ratio >= 0.20:
+        return True
+
+    # ------------------------------------------------------
+    # 5. Strong semantic score can still be accepted
+    # ------------------------------------------------------
+
+    if best_score >= 0.45:
+        return True
+
+    return False
 
 def generate_local_answer(
     question: str,
@@ -1437,6 +1561,24 @@ def generate_local_answer(
     if not evidence_is_relevant(
         selected,
         question
+    ):
+
+        return {
+            "answer": (
+                "I could not find a specific answer "
+                "to this question in the KnowledgeOS "
+                "knowledge repository."
+            ),
+            "sources": []
+        }
+
+        # ------------------------------------------------------
+    # Final answerability gate
+    # ------------------------------------------------------
+
+    if not evidence_can_answer_question(
+        question,
+        selected
     ):
 
         return {

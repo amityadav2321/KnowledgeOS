@@ -3,13 +3,13 @@ from typing import Any
 
 
 METADATA_FIELDS = {
-    "document_id": r"Document ID:\s*(.+)",
-    "department": r"Department:\s*(.+)",
-    "document_type": r"Document Type:\s*(.+)",
-    "effective_date": r"Effective Date:\s*(.+)",
-    "review_date": r"Review Date:\s*(.+)",
-    "owner": r"Document Owner:\s*(.+)",
-    "confidentiality": r"Confidentiality:\s*(.+)",
+    "document_id": r"Document ID:\s*(KOS-[A-Z]+-[A-Z]+-\d+)",
+    "department": r"Department:\s*(.+?)(?=\s+(?:Document Type|Effective Date|Review Date|Document Owner|Confidentiality):|$)",
+    "document_type": r"Document Type:\s*(.+?)(?=\s+(?:Version|Effective Date|Review Date|Document Owner|Confidentiality):|$)",
+    "effective_date": r"Effective Date:\s*(.+?)(?=\s+(?:Review Date|Document Owner|Confidentiality):|$)",
+    "review_date": r"Review Date:\s*(.+?)(?=\s+(?:Document Owner|Confidentiality):|$)",
+    "owner": r"Document Owner:\s*(.+?)(?=\s+Confidentiality:|$)",
+    "confidentiality": r"Confidentiality:\s*(.+?)(?=\s+(?:Purpose|Scope|Roles|Responsibilities|1\.\s|2\.\s|3\.\s|4\.\s|5\.\s)|$)",
 }
 
 
@@ -52,19 +52,26 @@ def extract_metadata(text: str) -> dict[str, Any]:
         metadata["version"] = None
         metadata["status"] = None
 
-    # Extract document title
+    # Extract the document title from the title block.
+    # The PDF contains the company name followed by the actual document title.
     title_match = re.search(
-        r"KnowledgeOS Technologies Pvt\. Ltd\.\s*(.+?)\s*Document ID:",
+        r"KnowledgeOS Technologies Pvt\. Ltd\.\s*\n\s*([^\r\n]+)",
         text,
-        re.IGNORECASE | re.DOTALL,
+        re.IGNORECASE,
     )
 
     if title_match:
-        metadata["title"] = re.sub(
-            r"\s+",
-            " ",
-            title_match.group(1)
-        ).strip()
+        title = re.sub(r"\s+", " ", title_match.group(1)).strip()
+
+        # Ignore accidental metadata/header text.
+        if title and not re.search(
+            r"^(Document ID|Department|Document Type|Effective Date|Review Date|Document Owner|Confidentiality)\s*:",
+            title,
+            re.IGNORECASE,
+        ):
+            metadata["title"] = title
+        else:
+            metadata["title"] = None
     else:
         metadata["title"] = None
 

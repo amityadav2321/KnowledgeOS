@@ -485,7 +485,7 @@ def build_context(
                 "effective_date",
                 "Unknown"
             ),
-
+            "source_file": result.get("source_file"),
             "text": text,
 
             "score": float(
@@ -551,6 +551,8 @@ def build_context(
                 "effective_date": item[
                     "effective_date"
                 ],
+
+                "source_file": item.get("source_file"),
 
                 "text": piece,
 
@@ -687,6 +689,8 @@ Content:
             "status": item[
                 "status"
             ],
+            
+            "source_file": item.get("source_file"),
 
             "effective_date": item[
                 "effective_date"

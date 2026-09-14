@@ -10,6 +10,8 @@ import {
 
 import Page from "../components/Page";
 
+const AI_SERVICE_URL = "http://127.0.0.1:8000";
+
 export default function ChatPage() {
   const [q, setQ] = useState("");
   const [messages, setMessages] = useState([]);
@@ -35,7 +37,7 @@ export default function ChatPage() {
     setBusy(true);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/search", {
+      const response = await fetch(`${AI_SERVICE_URL}/search`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -69,6 +71,7 @@ export default function ChatPage() {
             "Knowledge search is currently unavailable. Please make sure the FastAPI service is running on port 8000.",
           source: "Search Service",
           confidence: "Unavailable",
+          score: 0,
         },
       ]);
     } finally {
@@ -137,6 +140,8 @@ export default function ChatPage() {
         {messages.map((message, index) => {
           const relatedDocuments = getRelatedDocuments(message.related);
 
+          const hasSource = Boolean(message.source);
+
           return (
             <div key={index} className="mb-8 border-b border-slate-100 pb-8">
               {/* User Question */}
@@ -155,7 +160,9 @@ export default function ChatPage() {
                 </div>
 
                 {/* Answer */}
-                <p className="leading-7 text-slate-700">{message.answer}</p>
+                <p className="whitespace-pre-wrap leading-7 text-slate-700">
+                  {message.answer}
+                </p>
 
                 {/* Metadata */}
                 <div className="mt-5 flex flex-wrap gap-3">
@@ -177,6 +184,13 @@ export default function ChatPage() {
                   {message.department && (
                     <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-600">
                       {message.department}
+                    </span>
+                  )}
+
+                  {/* Document ID */}
+                  {message.document_id && (
+                    <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
+                      {message.document_id}
                     </span>
                   )}
 
@@ -215,22 +229,37 @@ export default function ChatPage() {
                 )}
 
                 {/* Source Document */}
-                {message.file && (
+                {hasSource && (
                   <a
-                    href={`/documents/${encodeURIComponent(message.file)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-5 flex items-center gap-4 rounded-2xl border border-slate-200 p-4 transition hover:border-teal-600 hover:bg-white"
+                    href={
+                      message.file
+                        ? `${window.location.origin}/documents/${encodeURIComponent(
+                            message.file,
+                          )}`
+                        : "#"
+                    }
+                    target={message.file ? "_blank" : undefined}
+                    rel={message.file ? "noreferrer" : undefined}
+                    className={`group mt-5 flex items-center gap-4 rounded-2xl border border-slate-200 p-4 transition ${
+                      message.file
+                        ? "cursor-pointer hover:border-teal-300 hover:bg-teal-50/50"
+                        : "cursor-default"
+                    }`}
+                    onClick={(event) => {
+                      if (!message.file) {
+                        event.preventDefault();
+                      }
+                    }}
                   >
                     <FileText size={20} className="shrink-0 text-teal-700" />
 
-                    <div className="flex-1 min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="text-xs text-slate-500">
                         Source document
                       </div>
 
-                      <div className="font-semibold text-slate-900 break-words">
-                        {message.source || message.file}
+                      <div className="break-words font-semibold text-slate-900">
+                        {message.source}
                       </div>
 
                       {message.document_id && (
@@ -238,9 +267,20 @@ export default function ChatPage() {
                           Document ID: {message.document_id}
                         </div>
                       )}
+
+                      {message.version && (
+                        <div className="mt-1 text-xs text-slate-500">
+                          Version: {message.version}
+                        </div>
+                      )}
                     </div>
 
-                    <BookOpen size={18} className="shrink-0 text-slate-400" />
+                    {message.file && (
+                      <BookOpen
+                        size={18}
+                        className="shrink-0 text-slate-400 transition group-hover:text-teal-700"
+                      />
+                    )}
                   </a>
                 )}
 
