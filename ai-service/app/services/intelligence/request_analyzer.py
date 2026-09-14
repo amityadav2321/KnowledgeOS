@@ -1,6 +1,6 @@
 from app.services.intelligence.llm_provider import get_llm_provider
 from app.services.intelligence.schemas import RequestAnalysis, RequestEntities
-from app.services.rag.context_builder import build_context
+from app.services.rag.request_context import build_request_context
 
 
 VALID_INTENTS = {
@@ -186,7 +186,7 @@ class RequestAnalyzer:
         if not request:
             raise ValueError("Request cannot be empty.")
 
-        rag_data = build_context(request, top_k=top_k)
+        rag_data = build_request_context(request, top_k=top_k)
         context = rag_data.get("context", "")
         sources = build_source_evidence(rag_data)
 
