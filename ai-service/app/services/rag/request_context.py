@@ -1,5 +1,7 @@
 """Request-aware RAG context construction for KnowledgeOS."""
 
+import re
+
 from app.services.rag.context_builder import (
     deduplicate_evidence,
     deduplicate_results,
@@ -46,6 +48,27 @@ def infer_request_intent(request: str):
     return None
 
 
+def _is_heading_like(piece: str, title: str = "") -> bool:
+    """Reject document titles and short heading fragments as grounding evidence."""
+    normalized_piece = normalize(piece)
+    normalized_title = normalize(title)
+
+    if not normalized_piece:
+        return True
+
+    if normalized_title and normalized_piece.lower() == normalized_title.lower():
+        return True
+
+    words = re.findall(r"\b\w+\b", normalized_piece)
+
+    # Short, punctuation-free labels such as section headings are useful for
+    # navigation but are not strong enough to support an answer or workflow.
+    if len(words) <= 8 and not re.search(r"[.!?:;%₹$]", normalized_piece):
+        return True
+
+    return False
+
+
 def build_request_context(question: str, top_k: int = 5):
     """Build focused RAG context while preserving generic evidence scoring."""
     question = normalize(question)
@@ -71,10 +94,11 @@ def build_request_context(question: str, top_k: int = 5):
     for result in results:
         document_id = result.get("document_id", "Unknown")
         version = result.get("version", "Unknown")
+        title = result.get("title") or result.get("source") or "Unknown Document"
 
         for piece in split_evidence(result.get("text", "")):
             piece = normalize(piece)
-            if not piece:
+            if not piece or _is_heading_like(piece, title):
                 continue
 
             key = (document_id, version, piece.lower())
@@ -95,7 +119,7 @@ def build_request_context(question: str, top_k: int = 5):
 
             evidence.append({
                 "document_id": document_id,
-                "title": result.get("title") or result.get("source") or "Unknown Document",
+                "title": title,
                 "department": result.get("department", "Unknown"),
                 "version": version,
                 "status": result.get("status", "Unknown"),
@@ -108,7 +132,7 @@ def build_request_context(question: str, top_k: int = 5):
             })
 
     # Remove weak sentence-level evidence. This prevents fragments such as
-    # "standing." from becoming the sole grounding excerpt.
+    # headings or isolated words from becoming the sole grounding excerpt.
     relevant_evidence = [
         item for item in evidence
         if item["base_evidence_score"] >= 0.20
