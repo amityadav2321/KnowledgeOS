@@ -5,10 +5,8 @@ from app.services.intelligence.schemas import (
     RequestAnalysisResponse
 )
 
-from app.services.intelligence.request_analyzer import (
-    get_request_analyzer
-)
-
+from app.services.intelligence.request_analyzer import get_request_analyzer
+from app.services.intelligence.request_extraction import deterministic_enrichment
 
 router = APIRouter(
     prefix="/intelligence",
@@ -16,39 +14,26 @@ router = APIRouter(
 )
 
 
-# ==========================================================
-# ANALYZE REQUEST
-# ==========================================================
-
 @router.post(
     "/analyze-request",
     response_model=RequestAnalysisResponse
 )
-def analyze_request(
-    payload: RequestAnalysisInput
-):
-
+def analyze_request(payload: RequestAnalysisInput):
     try:
-
         analyzer = get_request_analyzer()
-
         result = analyzer.analyze(
             request=payload.request,
             top_k=payload.top_k
         )
 
+        result["analysis"] = deterministic_enrichment(
+            payload.request,
+            result["analysis"]
+        )
+
         return result
 
     except ValueError as exc:
-
-        raise HTTPException(
-            status_code=400,
-            detail=str(exc)
-        )
-
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-
-        raise HTTPException(
-            status_code=500,
-            detail=str(exc)
-        )
+        raise HTTPException(status_code=500, detail=str(exc))
