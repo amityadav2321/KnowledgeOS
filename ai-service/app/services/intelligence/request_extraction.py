@@ -19,6 +19,25 @@ DEPARTMENT_BY_INTENT = {
 }
 
 
+def looks_like_knowledge_question(text):
+    text = str(text or "").strip().lower()
+    if not text:
+        return False
+
+    question_starts = (
+        "what ", "why ", "how ", "when ", "where ", "which ", "who ",
+        "is ", "are ", "can ", "could ", "does ", "do ", "will ",
+        "would ", "should ", "tell me ", "explain ", "what's ", "whats ",
+    )
+    action_phrases = (
+        "i want to ", "i need to ", "i need ", "i would like to ",
+        "please approve ", "please process ", "apply for ", "request ",
+        "report ", "purchase ", "buy ", "submit ", "claim ", "raise ",
+    )
+
+    return text.startswith(question_starts) and not text.startswith(action_phrases)
+
+
 def infer_intent(text):
     text = text.lower().strip()
     for intent, patterns in INTENT_PATTERNS.items():
@@ -40,9 +59,6 @@ def extract_amount(text):
 
 
 def extract_item(text):
-    # Prefer a bounded capture so phrases such as
-    # "purchase a laptop for ₹80,000" return "laptop"
-    # instead of swallowing the amount clause.
     patterns = [
         r"\b(?:purchase|buy|procure|order|get)\s+(?:a|an|the)?\s*([a-z][a-z0-9-]*(?:\s+[a-z][a-z0-9-]*){0,3}?)(?=\s+(?:for|with|from|under|at|worth|costing)\b|\s*[₹]|\s+(?:rs\.?|inr)\b|[,.!?]|$)",
         r"\b(?:for|of)\s+(?:a|an|the)?\s*(laptop|computer|desktop|monitor|mobile|phone|tablet|printer|equipment)\b",
@@ -72,18 +88,25 @@ def extract_device_type(text):
 
 def deterministic_enrichment(request, analysis):
     """Fill high-confidence fields explicitly present in the employee request."""
+    knowledge_question = looks_like_knowledge_question(request)
     intent = infer_intent(request)
     amount = extract_amount(request)
     item = extract_item(request)
     device = extract_device_type(request)
 
-    if intent and (not analysis.intent or analysis.intent == "OTHER_REQUEST"):
+    # A policy/process question must remain informational even when it
+    # contains workflow vocabulary such as "leave" or "access".
+    if knowledge_question or analysis.intent == "KNOWLEDGE_QUERY":
+        analysis.intent = "KNOWLEDGE_QUERY"
+        analysis.action_required = False
+    elif intent and (not analysis.intent or analysis.intent == "OTHER_REQUEST"):
         analysis.intent = intent
-    if intent in DEPARTMENT_BY_INTENT and analysis.department == "UNKNOWN":
-        analysis.department = DEPARTMENT_BY_INTENT[intent]
 
-    if intent and intent != "KNOWLEDGE_QUERY":
-        analysis.action_required = True
+    if not knowledge_question and analysis.intent != "KNOWLEDGE_QUERY":
+        if intent in DEPARTMENT_BY_INTENT and analysis.department == "UNKNOWN":
+            analysis.department = DEPARTMENT_BY_INTENT[intent]
+        if intent:
+            analysis.action_required = True
 
     if amount is not None:
         analysis.entities.amount = amount
@@ -99,7 +122,9 @@ def deterministic_enrichment(request, analysis):
         analysis.confidence = max(analysis.confidence, 0.75)
 
     if not analysis.explanation or analysis.explanation == "No explanation available":
-        if intent == "PURCHASE_REQUEST" and amount is not None:
+        if knowledge_question:
+            analysis.explanation = "This is an informational policy/process question; no organizational workflow is being started."
+        elif intent == "PURCHASE_REQUEST" and amount is not None:
             item_text = analysis.entities.item or "item"
             analysis.explanation = f"Detected a purchase request for {item_text} with amount ₹{amount:,.0f}; workflow routing is handled by the policy engine."
         elif intent:
