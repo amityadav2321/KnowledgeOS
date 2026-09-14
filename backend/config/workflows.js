@@ -3,14 +3,14 @@ export const WORKFLOWS = {
     name: 'Leave Request', department: 'HR',
     stages: [
       { key: 'MANAGER_APPROVAL', role: 'Reporting Manager', type: 'approval' },
-      { key: 'HR_PROCESSING', role: 'HR Administrator', type: 'processing' }
+      { key: 'HR_PROCESSING', role: 'HR Administrator', department: 'HR', type: 'processing' }
     ]
   },
-  WORK_FROM_HOME: {
+  WFH_REQUEST: {
     name: 'Work From Home Request', department: 'HR',
     stages: [
       { key: 'MANAGER_APPROVAL', role: 'Reporting Manager', type: 'approval' },
-      { key: 'HR_PROCESSING', role: 'HR Administrator', type: 'processing' }
+      { key: 'HR_PROCESSING', role: 'HR Administrator', department: 'HR', type: 'processing' }
     ]
   },
   IT_SERVICE_REQUEST: {
@@ -26,7 +26,7 @@ export const WORKFLOWS = {
       { key: 'SECURITY_PROCESSING', role: 'Department Processor', department: 'INFORMATION_SECURITY', type: 'processing' }
     ]
   },
-  REIMBURSEMENT: {
+  REIMBURSEMENT_REQUEST: {
     name: 'Reimbursement', department: 'FINANCE_PROCUREMENT',
     stages: [
       { key: 'MANAGER_APPROVAL', role: 'Reporting Manager', type: 'approval' },
