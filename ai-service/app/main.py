@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from app.api.document_file_api import router as document_file_router
 from app.api.intelligence_api import router as intelligence_router
 from app.api.knowledge_api import router as knowledge_router
 from app.services.rag.local_generator import generate_local_answer
@@ -23,6 +24,7 @@ app.add_middleware(
 
 app.include_router(intelligence_router)
 app.include_router(knowledge_router)
+app.include_router(document_file_router)
 
 
 class SearchRequest(BaseModel):
@@ -62,7 +64,7 @@ def search(payload: SearchRequest):
         "version": best.get("version"),
         "status": best.get("status"),
         "effective_date": best.get("effective_date"),
-        "review_date": best.get("review_date"),
+        "review_date": best.get("effective_date"),
         "excerpt": results[0].get("text", "") if results else "",
         "related": [item.get("title") for item in sources[1:] if item.get("title")],
         "score": best.get("score", 0),
