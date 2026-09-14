@@ -5,6 +5,7 @@ No external LLM and no invented answers.
 """
 
 from app.api.knowledge_api import router as knowledge_router
+from app.api.intelligence_api import router as intelligence_router
 from app.services.ingestion_pipeline import ingest_document
 
 from pathlib import Path
@@ -24,6 +25,7 @@ from pydantic import BaseModel
 app = FastAPI(title="KnowledgeOS Local Semantic Search")
 
 app.include_router(knowledge_router)
+app.include_router(intelligence_router)
 
 app.add_middleware(
     CORSMiddleware,
