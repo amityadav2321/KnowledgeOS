@@ -1,80 +1,60 @@
 import json
 
-from app.services.intelligence.llm_provider import (
-    get_llm_provider
-)
-
-from app.services.intelligence.schemas import (
-    RequestAnalysis,
-    RequestEntities
-)
-
-from app.services.rag.context_builder import (
-    build_context
-)
+from app.services.intelligence.llm_provider import get_llm_provider
+from app.services.intelligence.schemas import RequestAnalysis, RequestEntities
+from app.services.rag.context_builder import build_context
 
 
-# ==========================================================
-# REQUEST ANALYZER
-# ==========================================================
+def normalize_bool(value, default=False):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "1", "yes", "y", "required"}:
+            return True
+        if normalized in {"false", "0", "no", "n", "not required"}:
+            return False
+    return default
+
+
+def normalize_confidence(value):
+    try:
+        confidence = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return max(0.0, min(confidence, 1.0))
+
+
+def normalize_text_value(value, default):
+    if value is None:
+        return default
+    value = str(value).strip()
+    return value or default
+
 
 class RequestAnalyzer:
-
     def __init__(self):
-
         self.llm = get_llm_provider()
 
-    # ------------------------------------------------------
-    # Analyze Request
-    # ------------------------------------------------------
-
-    def analyze(
-        self,
-        request: str,
-        top_k: int = 5
-    ):
-
+    def analyze(self, request: str, top_k: int = 5):
         request = request.strip()
-
         if not request:
+            raise ValueError("Request cannot be empty.")
 
-            raise ValueError(
-                "Request cannot be empty."
-            )
-
-        # --------------------------------------------------
-        # RETRIEVE ENTERPRISE KNOWLEDGE
-        # --------------------------------------------------
-
-        rag_data = build_context(
-            request,
-            top_k=top_k
-        )
-
-        context = rag_data.get(
-            "context",
-            ""
-        )
-
-        sources = rag_data.get(
-            "sources",
-            []
-        )
-
-        # --------------------------------------------------
-        # SYSTEM PROMPT
-        # --------------------------------------------------
+        rag_data = build_context(request, top_k=top_k)
+        context = rag_data.get("context", "")
+        sources = rag_data.get("sources", [])
 
         system_prompt = """
 You are the KnowledgeOS Request Intelligence Engine.
 
-Your job is to understand a natural-language employee
-request using the provided enterprise knowledge context.
+Your job is to understand a natural-language employee request using the provided enterprise knowledge context.
 
 You must return ONLY valid JSON.
 
 Your responsibilities are:
-
 1. Identify the user's primary intent.
 2. Identify the responsible department.
 3. Determine whether an organizational action is required.
@@ -83,44 +63,30 @@ Your responsibilities are:
 6. Provide a confidence score.
 
 IMPORTANT:
-
 You are NOT responsible for deciding approval routes.
-
 Do NOT invent workflow steps.
-
 Do NOT invent approval authorities.
-
 Do NOT invent policy thresholds.
-
-Those decisions will be handled later by the
-KnowledgeOS policy and workflow engine.
+Those decisions will be handled later by the KnowledgeOS policy and workflow engine.
 
 Use the retrieved enterprise context as grounding.
+If the context does not clearly identify a department, use the most reasonable department based on the request but reduce the confidence score.
 
-If the context does not clearly identify a department,
-use the most reasonable department based on the request
-but reduce the confidence score.
-
-Supported departments include:
-
-- HR
-- IT
-- INFORMATION_SECURITY
-- FINANCE_PROCUREMENT
-- ADMINISTRATION_FACILITIES
-- UNKNOWN
+Supported departments:
+HR
+IT
+INFORMATION_SECURITY
+FINANCE_PROCUREMENT
+ADMINISTRATION_FACILITIES
+UNKNOWN
 
 Priority values:
+LOW
+NORMAL
+HIGH
+CRITICAL
 
-- LOW
-- NORMAL
-- HIGH
-- CRITICAL
-
-The intent should be a concise machine-readable label.
-
-Examples:
-
+Intent examples:
 LEAVE_REQUEST
 WFH_REQUEST
 IT_SERVICE_REQUEST
@@ -132,170 +98,90 @@ FACILITIES_REQUEST
 KNOWLEDGE_QUERY
 OTHER_REQUEST
 
-For knowledge-only questions:
+For knowledge-only questions, action_required must be false.
+For requests that require an organizational process, action_required must be true.
 
-action_required = false
-
-For requests that require an organizational process:
-
-action_required = true
-
-Return JSON in exactly this conceptual structure:
-
+Return JSON with:
 {
-    "intent": "...",
-    "department": "...",
-    "priority": "...",
-    "action_required": true,
-    "entities": {
-        "item": null,
-        "amount": null,
-        "leave_type": null,
-        "leave_days": null,
-        "resource": null,
-        "device_type": null,
-        "reason": null,
-        "date": null,
-        "severity": null,
-        "additional": {}
-    },
-    "confidence": 0.0,
-    "explanation": "..."
+  "intent": "...",
+  "department": "...",
+  "priority": "...",
+  "action_required": true,
+  "entities": {
+    "item": null,
+    "amount": null,
+    "leave_type": null,
+    "leave_days": null,
+    "resource": null,
+    "device_type": null,
+    "reason": null,
+    "date": null,
+    "severity": null,
+    "additional": {}
+  },
+  "confidence": 0.0,
+  "explanation": "..."
 }
 """
-
-        # --------------------------------------------------
-        # USER PROMPT
-        # --------------------------------------------------
 
         user_prompt = f"""
 KnowledgeOS Enterprise Context:
 
 {context if context else "No relevant enterprise context was retrieved."}
 
-
 Employee Request:
 
 {request}
 
-
 Analyze the request.
-
-Remember:
-
-- Understand the request.
-- Extract entities.
-- Ground your interpretation in the context.
-- Do not determine approval routing.
-- Do not invent organizational rules.
-
 Return ONLY JSON.
+Do not determine approval routing or invent organizational rules.
 """
-
-        # --------------------------------------------------
-        # LLM
-        # --------------------------------------------------
 
         raw_result = self.llm.generate_structured(
             system_prompt=system_prompt,
             user_prompt=user_prompt
         )
 
-        # --------------------------------------------------
-        # NORMALIZE ENTITIES
-        # --------------------------------------------------
+        if not isinstance(raw_result, dict):
+            raise ValueError("LLM returned an invalid structured response.")
 
-        entities_data = raw_result.get(
-            "entities",
-            {}
-        )
-
-        if not isinstance(
-            entities_data,
-            dict
-        ):
+        entities_data = raw_result.get("entities", {})
+        if not isinstance(entities_data, dict):
             entities_data = {}
 
-        # --------------------------------------------------
-        # BUILD VALIDATED RESULT
-        # --------------------------------------------------
-
         analysis = RequestAnalysis(
-
-            intent=str(
-                raw_result.get(
-                    "intent",
-                    "OTHER_REQUEST"
-                )
-            ).upper(),
-
-            department=str(
-                raw_result.get(
-                    "department",
-                    "UNKNOWN"
-                )
-            ).upper(),
-
-            priority=str(
-                raw_result.get(
-                    "priority",
-                    "NORMAL"
-                )
-            ).upper(),
-
-            action_required=bool(
-                raw_result.get(
-                    "action_required",
-                    False
-                )
-            ),
-
+            intent=normalize_text_value(raw_result.get("intent"), "OTHER_REQUEST").upper(),
+            department=normalize_text_value(raw_result.get("department"), "UNKNOWN").upper(),
+            priority=normalize_text_value(raw_result.get("priority"), "NORMAL").upper(),
+            action_required=normalize_bool(raw_result.get("action_required"), default=False),
             entities=RequestEntities(
                 **{
                     key: value
-                    for key, value
-                    in entities_data.items()
+                    for key, value in entities_data.items()
                     if key in RequestEntities.model_fields
                 }
             ),
-
-            confidence=float(
-                raw_result.get(
-                    "confidence",
-                    0.0
-                )
-            ),
-
-            explanation=raw_result.get(
-                "explanation"
+            confidence=normalize_confidence(raw_result.get("confidence", 0.0)),
+            explanation=(
+                str(raw_result.get("explanation")).strip()
+                if raw_result.get("explanation") is not None
+                else None
             )
         )
 
         return {
-
             "analysis": analysis,
-
             "sources": sources,
-
-            "retrieval_available": bool(
-                context.strip()
-            )
+            "retrieval_available": bool(context.strip()),
         }
 
-
-# ==========================================================
-# SHARED ANALYZER INSTANCE
-# ==========================================================
 
 _analyzer = None
 
 
 def get_request_analyzer():
-
     global _analyzer
-
     if _analyzer is None:
-
         _analyzer = RequestAnalyzer()
-
     return _analyzer
