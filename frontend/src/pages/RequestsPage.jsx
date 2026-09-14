@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Clock3, ExternalLink, Send, XCircle, Zap } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import Page from "../components/Page";
 import { apiRequest, can } from "../services/auth";
 
@@ -23,6 +23,7 @@ function canActOnStage(user, stage) {
 }
 
 export default function RequestsPage({ user }) {
+  const [searchParams] = useSearchParams();
   const [request, setRequest] = useState("");
   const [preview, setPreview] = useState(null);
   const [runs, setRuns] = useState([]);
@@ -31,6 +32,12 @@ export default function RequestsPage({ user }) {
   const [submitting, setSubmitting] = useState(false);
 
   const message = (err) => err.message === "Failed to fetch" ? "Backend is unavailable." : err.message;
+
+  useEffect(() => {
+    const text = searchParams.get("text");
+    if (text) setRequest(text);
+  }, [searchParams]);
+
   async function load() {
     try {
       setError("");
