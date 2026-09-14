@@ -366,16 +366,40 @@ export function canActOnStage(stage, user) {
   }
 
   /*
-   * Department Processor / Department Head stages
+   * Department Processor stage
+   *
+   * Department Processor must belong to the
+   * department responsible for the stage.
    */
-  if (
-    stage.role === 'Department Processor' ||
-    stage.role === 'Department Head'
-  ) {
+  if (stage.role === 'Department Processor') {
     return (
-      user.role === stage.role &&
+      user.role === 'Department Processor' &&
       user.department === stage.department
     );
+  }
+
+  /*
+   * Department Head stage
+   *
+   * Some workflows, such as Purchase Request,
+   * require a Department Head without binding
+   * the stage to a specific department.
+   *
+   * If a department is explicitly configured,
+   * enforce the department match.
+   *
+   * If department is null, role is sufficient.
+   */
+  if (stage.role === 'Department Head') {
+    if (user.role !== 'Department Head') {
+      return false;
+    }
+
+    if (!stage.department) {
+      return true;
+    }
+
+    return user.department === stage.department;
   }
 
   /*
