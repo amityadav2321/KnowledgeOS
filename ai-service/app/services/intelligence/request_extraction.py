@@ -23,7 +23,6 @@ def looks_like_knowledge_question(text):
     text = str(text or "").strip().lower()
     if not text:
         return False
-
     question_starts = (
         "what ", "why ", "how ", "when ", "where ", "which ", "who ",
         "is ", "are ", "can ", "could ", "does ", "do ", "will ",
@@ -34,7 +33,6 @@ def looks_like_knowledge_question(text):
         "please approve ", "please process ", "apply for ", "request ",
         "report ", "purchase ", "buy ", "submit ", "claim ", "raise ",
     )
-
     return text.startswith(question_starts) and not text.startswith(action_phrases)
 
 
@@ -87,7 +85,7 @@ def extract_device_type(text):
 
 
 def deterministic_enrichment(request, analysis):
-    """Fill explicit request fields and keep explanations free of invented policy decisions."""
+    """Fill explicit request fields and enforce deterministic safety guardrails."""
     knowledge_question = looks_like_knowledge_question(request)
     intent = infer_intent(request)
     amount = extract_amount(request)
@@ -97,14 +95,15 @@ def deterministic_enrichment(request, analysis):
     if knowledge_question or analysis.intent == "KNOWLEDGE_QUERY":
         analysis.intent = "KNOWLEDGE_QUERY"
         analysis.action_required = False
-    elif intent and (not analysis.intent or analysis.intent == "OTHER_REQUEST"):
+    elif intent:
+        # Explicit lexical evidence in the request is authoritative for the
+        # action class; the LLM must not silently turn it into another action.
         analysis.intent = intent
+        analysis.action_required = True
 
-    if not knowledge_question and analysis.intent != "KNOWLEDGE_QUERY":
-        if intent in DEPARTMENT_BY_INTENT and analysis.department == "UNKNOWN":
-            analysis.department = DEPARTMENT_BY_INTENT[intent]
-        if intent:
-            analysis.action_required = True
+        expected_department = DEPARTMENT_BY_INTENT.get(intent)
+        if expected_department:
+            analysis.department = expected_department
 
     if amount is not None:
         analysis.entities.amount = amount
@@ -119,8 +118,6 @@ def deterministic_enrichment(request, analysis):
     elif explicit == 1:
         analysis.confidence = max(analysis.confidence, 0.75)
 
-    # Explanations are deterministic understanding summaries. Policy claims,
-    # thresholds, approvals, and routing reasons belong to the policy engine.
     if knowledge_question or analysis.intent == "KNOWLEDGE_QUERY":
         analysis.explanation = "This is an informational policy/process question; no organizational workflow is being started."
     elif intent == "PURCHASE_REQUEST" and amount is not None:
