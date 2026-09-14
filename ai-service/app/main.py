@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from app.api.document_file_api import router as document_file_router
 from app.api.intelligence_api import router as intelligence_router
 from app.api.knowledge_api import router as knowledge_router
+from app.services.intelligence.request_extraction import infer_intent, looks_like_knowledge_question
 from app.services.rag.local_generator import generate_local_answer
 
 
@@ -34,26 +35,22 @@ class SearchRequest(BaseModel):
 
 @app.get("/")
 def root():
-    return {
-        "service": "KnowledgeOS AI Service",
-        "status": "running",
-    }
+    return {"service": "KnowledgeOS AI Service", "status": "running"}
 
 
 @app.get("/health")
 def health():
-    return {
-        "status": "ok",
-        "service": "ai-service",
-    }
+    return {"status": "ok", "service": "ai-service"}
 
 
 @app.post("/search")
 def search(payload: SearchRequest):
-    result = generate_local_answer(payload.question, top_k=max(1, min(payload.top_k, 10)))
+    question = payload.question.strip()
+    result = generate_local_answer(question, top_k=max(1, min(payload.top_k, 10)))
     sources = result.get("sources") or []
-    results = result.get("results") or []
     best = sources[0] if sources else {}
+    intent = infer_intent(question)
+    action_required = bool(intent) and not looks_like_knowledge_question(question)
 
     return {
         "answer": result.get("answer", ""),
@@ -65,9 +62,10 @@ def search(payload: SearchRequest):
         "status": best.get("status"),
         "effective_date": best.get("effective_date"),
         "review_date": best.get("review_date"),
-        "excerpt": results[0].get("text", "") if results else "",
         "related": [item.get("title") for item in sources[1:] if item.get("title")],
         "score": best.get("score", 0),
         "confidence": "High" if float(best.get("score", 0) or 0) >= 0.30 else ("Best available match" if best else "No relevant match"),
         "sources": sources,
+        "action_required": action_required,
+        "intent": intent,
     }
