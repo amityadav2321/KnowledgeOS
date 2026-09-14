@@ -1,446 +1,158 @@
 import { useEffect, useMemo, useState } from "react";
-
 import {
-  FileText,
-  Clock3,
-  CheckCircle2,
-  Brain,
-  Activity,
-  ArrowUpRight,
-  Search,
-  ShieldCheck,
-  Layers3,
-  AlertTriangle,
+  Activity, AlertTriangle, Brain, CheckCircle2, Clock3, FileText,
+  Layers3, Search, ShieldCheck, XCircle, Workflow,
 } from "lucide-react";
-
 import Page from "../components/Page";
+import { apiRequest } from "../services/auth";
 
-const AI_SERVICE_URL = "http://127.0.0.1:8000";
+const ACTIVE_STATUSES = new Set(["PENDING", "IN_PROGRESS", "Pending"]);
+const DONE_STATUSES = new Set(["COMPLETED", "APPROVED", "Approved"]);
+const REJECTED_STATUSES = new Set(["REJECTED", "Rejected"]);
 
-export default function DashboardPage() {
+export default function DashboardPage({ user }) {
+  const [requests, setRequests] = useState([]);
   const [knowledgeDocuments, setKnowledgeDocuments] = useState([]);
-  const [knowledgeLoading, setKnowledgeLoading] = useState(true);
-  const [knowledgeError, setKnowledgeError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const fetchKnowledgeDocuments = async () => {
+    let mounted = true;
+    async function load() {
       try {
-        setKnowledgeLoading(true);
-        setKnowledgeError("");
-
-        const response = await fetch(`${AI_SERVICE_URL}/knowledge/documents`);
-
-        if (!response.ok) {
-          throw new Error("Failed to fetch knowledge documents");
+        setLoading(true);
+        setError("");
+        const [requestData, knowledgeData] = await Promise.all([
+          apiRequest("/requests"),
+          fetch("http://127.0.0.1:8000/knowledge/documents").then(async (r) => {
+            if (!r.ok) throw new Error("Knowledge service unavailable");
+            return r.json();
+          }),
+        ]);
+        if (mounted) {
+          setRequests(requestData.requests || []);
+          setKnowledgeDocuments(knowledgeData.documents || []);
         }
-
-        const data = await response.json();
-
-        setKnowledgeDocuments(data.documents || []);
-      } catch (error) {
-        console.error("Knowledge dashboard API error:", error);
-
-        setKnowledgeError("Unable to load Knowledge Repository statistics.");
+      } catch (err) {
+        if (mounted) setError(err.message || "Unable to load dashboard data.");
       } finally {
-        setKnowledgeLoading(false);
+        if (mounted) setLoading(false);
       }
-    };
-
-    fetchKnowledgeDocuments();
+    }
+    load();
+    return () => { mounted = false; };
   }, []);
 
-  /* --------------------------------
-     Knowledge Repository Analytics
-  -------------------------------- */
+  const metrics = useMemo(() => {
+    const pending = requests.filter((r) => ACTIVE_STATUSES.has(r.status)).length;
+    const completed = requests.filter((r) => DONE_STATUSES.has(r.status)).length;
+    const rejected = requests.filter((r) => REJECTED_STATUSES.has(r.status)).length;
+    const activeStages = requests.filter((r) => r.currentStage).length;
+    return { total: requests.length, pending, completed, rejected, activeStages };
+  }, [requests]);
 
-  const uniqueDocumentIds = useMemo(() => {
-    return new Set(
-      knowledgeDocuments
-        .map((document) => document.document_id)
-        .filter(Boolean),
-    ).size;
-  }, [knowledgeDocuments]);
-
-  const documentsRequiringReview = useMemo(() => {
-    const groups = {};
-
-    knowledgeDocuments.forEach((document) => {
-      if (!groups[document.document_id]) {
-        groups[document.document_id] = [];
-      }
-
-      groups[document.document_id].push(document);
+  const departmentCounts = useMemo(() => {
+    const counts = {};
+    knowledgeDocuments.forEach((doc) => {
+      if (doc.department) counts[doc.department] = (counts[doc.department] || 0) + 1;
     });
-
-    return Object.values(groups).filter((versions) => {
-      const activeVersions = versions.filter(
-        (document) => document.status?.toLowerCase() === "active",
-      );
-
-      return activeVersions.length > 1;
-    }).length;
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
   }, [knowledgeDocuments]);
 
-  const groups = useMemo(() => {
-    const departmentCounts = {};
-
-    knowledgeDocuments.forEach((document) => {
-      const department = document.department;
-
-      if (!department) {
-        return;
-      }
-
-      departmentCounts[department] = (departmentCounts[department] || 0) + 1;
-    });
-
-    return Object.entries(departmentCounts).sort(
-      ([departmentA], [departmentB]) => departmentA.localeCompare(departmentB),
-    );
-  }, [knowledgeDocuments]);
-
-  /* --------------------------------
-     Existing Dashboard Statistics
-  -------------------------------- */
+  const recentRequests = requests.slice(0, 6);
+  const uniqueDocuments = new Set(knowledgeDocuments.map((d) => d.document_id).filter(Boolean)).size;
+  const roleLabel = user?.role || "Employee";
 
   const stats = [
-    {
-      title: "Knowledge Documents",
-      value: knowledgeLoading ? "..." : knowledgeDocuments.length,
-      icon: FileText,
-      gradient: "from-cyan-500 to-blue-600",
-    },
-    {
-      title: "Pending Requests",
-      value: 4,
-      icon: Clock3,
-      gradient: "from-amber-500 to-orange-600",
-    },
-    {
-      title: "Completed Tasks",
-      value: 12,
-      icon: CheckCircle2,
-      gradient: "from-emerald-500 to-green-600",
-    },
-    {
-      title: "AI Accuracy",
-      value: "98%",
-      icon: Brain,
-      gradient: "from-violet-500 to-purple-600",
-    },
-  ];
-
-  const recentActivities = [
-    "VPN policy updated",
-    "Leave request approved",
-    "Security policy reviewed",
-    "Employee handbook uploaded",
-    "Finance policy modified",
+    { title: "Requests", value: metrics.total, icon: Workflow },
+    { title: "Active Workflows", value: metrics.pending, icon: Clock3 },
+    { title: "Completed", value: metrics.completed, icon: CheckCircle2 },
+    { title: "Knowledge Assets", value: uniqueDocuments, icon: FileText },
   ];
 
   return (
-    <Page
-      title="Enterprise Dashboard"
-      intro="Monitor documents, AI performance, workflows, and enterprise activity in one place."
-    >
+    <Page title="Enterprise Dashboard" intro={`Role-aware operational view for ${roleLabel}.`}>
       <div className="space-y-8">
-        {/* Statistics */}
+        {error && <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</div>}
 
         <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-          {stats.map((stat) => {
-            const Icon = stat.icon;
+          {stats.map(({ title, value, icon: Icon }) => (
+            <div key={title} className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-white"><Icon size={23} /></div>
+              <div className="mt-5 text-4xl font-bold text-slate-900">{loading ? "..." : value}</div>
+              <div className="mt-2 text-sm text-slate-500">{title}</div>
+            </div>
+          ))}
+        </div>
 
-            return (
-              <div
-                key={stat.title}
-                className="
-                  group
-                  relative
-                  overflow-hidden
-                  rounded-3xl
-                  border
-                  border-white/30
-                  bg-white/80
-                  p-6
-                  shadow-lg
-                  backdrop-blur-xl
-                  transition-all
-                  duration-500
-                  hover:-translate-y-3
-                  hover:shadow-2xl
-                "
-              >
-                <div
-                  className={`
-                    absolute
-                    inset-0
-                    bg-gradient-to-br
-                    ${stat.gradient}
-                    opacity-0
-                    transition
-                    duration-500
-                    group-hover:opacity-10
-                  `}
-                />
-
-                <div className="relative flex items-center justify-between">
-                  <div
-                    className={`
-                      rounded-2xl
-                      bg-gradient-to-br
-                      ${stat.gradient}
-                      p-4
-                      text-white
-                    `}
-                  >
-                    <Icon size={28} />
+        <div className="grid gap-8 lg:grid-cols-[1.25fr_0.75fr]">
+          <section className="rounded-3xl bg-white p-8 shadow-sm">
+            <div className="mb-6 flex items-center justify-between gap-4">
+              <div><h2 className="text-2xl font-bold">Workflow Queue</h2><p className="mt-1 text-sm text-slate-500">Requests currently visible to your role.</p></div>
+              <Activity className="text-emerald-600" />
+            </div>
+            {recentRequests.length === 0 ? (
+              <div className="rounded-2xl bg-slate-50 p-8 text-center text-slate-500">No workflow requests yet.</div>
+            ) : (
+              <div className="space-y-3">
+                {recentRequests.map((request) => (
+                  <div key={request._id} className="rounded-2xl border border-slate-100 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="font-semibold">{request.intent || request.requestType || "Workflow Request"}</div>
+                        <div className="mt-1 text-sm text-slate-500">{request.rawRequest || request.reason}</div>
+                      </div>
+                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{request.status || "PENDING"}</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-500">
+                      <span className="rounded-full bg-slate-50 px-3 py-1">{request.department || "Unassigned"}</span>
+                      <span className="rounded-full bg-slate-50 px-3 py-1">Stage: {request.currentStage || "—"}</span>
+                    </div>
                   </div>
-
-                  <ArrowUpRight className="text-slate-400" />
-                </div>
-
-                <h3 className="mt-6 text-4xl font-bold text-slate-900">
-                  {stat.value}
-                </h3>
-
-                <p className="mt-2 text-sm text-slate-500">{stat.title}</p>
+                ))}
               </div>
-            );
-          })}
+            )}
+          </section>
+
+          <section className="rounded-3xl bg-white p-8 shadow-sm">
+            <div className="mb-6 flex items-center gap-3"><ShieldCheck className="text-emerald-600" /><h2 className="text-2xl font-bold">System Health</h2></div>
+            <div className="space-y-3">
+              {["Backend API", "Workflow Engine", "Knowledge Retrieval"].map((name) => (
+                <div key={name} className="flex items-center justify-between rounded-2xl bg-slate-50 p-4">
+                  <span>{name}</span><span className="flex items-center gap-2 text-sm font-semibold text-emerald-600"><CheckCircle2 size={16} /> Active</span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between rounded-2xl bg-slate-50 p-4"><span>Role</span><span className="font-semibold">{roleLabel}</span></div>
+            </div>
+          </section>
         </div>
 
-        {/* Knowledge Repository Intelligence */}
-
-        <div className="rounded-3xl bg-white/80 p-8 shadow-lg backdrop-blur-xl">
-          <div className="mb-8 flex items-center gap-3">
-            <Layers3 className="text-emerald-600" />
-
-            <div>
-              <h2 className="text-2xl font-bold text-slate-900">
-                Knowledge Repository Intelligence
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Real-time statistics from the KnowledgeOS AI service.
-              </p>
-            </div>
+        <section className="rounded-3xl bg-white p-8 shadow-sm">
+          <div className="mb-8 flex items-center gap-3"><Layers3 className="text-blue-600" /><div><h2 className="text-2xl font-bold">Knowledge Repository</h2><p className="text-sm text-slate-500">Current indexed knowledge inventory.</p></div></div>
+          <div className="grid gap-5 md:grid-cols-3">
+            <div className="rounded-2xl bg-slate-50 p-5"><FileText className="text-blue-600" /><div className="mt-3 text-3xl font-bold">{loading ? "..." : knowledgeDocuments.length}</div><div className="text-sm text-slate-500">Document versions</div></div>
+            <div className="rounded-2xl bg-slate-50 p-5"><Layers3 className="text-emerald-600" /><div className="mt-3 text-3xl font-bold">{loading ? "..." : uniqueDocuments}</div><div className="text-sm text-slate-500">Unique knowledge assets</div></div>
+            <div className="rounded-2xl bg-slate-50 p-5"><Search className="text-violet-600" /><div className="mt-3 text-3xl font-bold">{loading ? "..." : departmentCounts.length}</div><div className="text-sm text-slate-500">Departments represented</div></div>
           </div>
+        </section>
 
-          {knowledgeError ? (
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-600">
-              {knowledgeError}
-            </div>
-          ) : (
-            <div className="grid gap-5 md:grid-cols-3">
-              {/* Total Documents */}
-
-              <div className="rounded-2xl border border-slate-100 bg-slate-50 p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-500">
-                    Total Documents
-                  </span>
-
-                  <FileText className="text-emerald-600" />
-                </div>
-
-                <p className="mt-4 text-3xl font-bold text-slate-900">
-                  {knowledgeLoading ? "..." : knowledgeDocuments.length}
-                </p>
-
-                <p className="mt-1 text-xs text-slate-500">
-                  PDF knowledge assets
-                </p>
-              </div>
-
-              {/* Unique Document IDs */}
-
-              <div className="rounded-2xl border border-slate-100 bg-slate-50 p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-500">
-                    Knowledge Assets
-                  </span>
-
-                  <Layers3 className="text-blue-600" />
-                </div>
-
-                <p className="mt-4 text-3xl font-bold text-slate-900">
-                  {knowledgeLoading ? "..." : uniqueDocumentIds}
-                </p>
-
-                <p className="mt-1 text-xs text-slate-500">
-                  Unique document IDs
-                </p>
-              </div>
-
-              {/* Review Required */}
-
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-amber-700">
-                    Review Required
-                  </span>
-
-                  <AlertTriangle className="text-amber-600" />
-                </div>
-
-                <p className="mt-4 text-3xl font-bold text-amber-700">
-                  {knowledgeLoading ? "..." : documentsRequiringReview}
-                </p>
-
-                <p className="mt-1 text-xs text-amber-600">
-                  Multiple active versions
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Department Analytics */}
-
-        <div className="rounded-3xl bg-white/80 p-8 shadow-lg backdrop-blur-xl">
-          <h2 className="mb-8 text-2xl font-bold text-slate-900">
-            Department Analytics
-          </h2>
-
-          <div className="space-y-8">
-            {groups.map(([name, count]) => (
-              <div key={name}>
-                <div className="mb-3 flex justify-between">
-                  <span className="font-semibold text-slate-700">{name}</span>
-
-                  <span className="text-slate-500">{count} documents</span>
-                </div>
-
-                <div className="h-4 rounded-full bg-slate-100">
-                  <div
-                    className="
-                      h-full
-                      rounded-full
-                      bg-gradient-to-r
-                      from-cyan-500
-                      via-blue-500
-                      to-emerald-500
-                      transition-all
-                      duration-1000
-                    "
-                    style={{
-                      width: `${
-                        knowledgeDocuments.length
-                          ? (count /
-                              Math.max(
-                                ...groups.map(([, value]) => value),
-                                1,
-                              )) *
-                            100
-                          : 0
-                      }%`,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Analytics */}
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="rounded-3xl bg-white/80 p-8 shadow-lg backdrop-blur-xl">
-            <div className="mb-6 flex items-center gap-3">
-              <ShieldCheck className="text-emerald-600" />
-
-              <h2 className="text-2xl font-bold">AI System Status</h2>
-            </div>
-
+        {departmentCounts.length > 0 && (
+          <section className="rounded-3xl bg-white p-8 shadow-sm">
+            <h2 className="mb-7 text-2xl font-bold">Knowledge by Department</h2>
             <div className="space-y-5">
-              <div className="flex justify-between rounded-xl bg-slate-50 p-4">
-                <span>Search Engine</span>
-
-                <span className="font-semibold text-emerald-600">
-                  Operational
-                </span>
-              </div>
-
-              <div className="flex justify-between rounded-xl bg-slate-50 p-4">
-                <span>Knowledge Retrieval</span>
-
-                <span className="font-semibold text-emerald-600">Active</span>
-              </div>
-
-              <div className="flex justify-between rounded-xl bg-slate-50 p-4">
-                <span>Workflow Automation</span>
-
-                <span className="font-semibold text-emerald-600">Running</span>
-              </div>
+              {departmentCounts.map(([department, count]) => {
+                const max = departmentCounts[0][1] || 1;
+                return <div key={department}><div className="mb-2 flex justify-between text-sm"><span className="font-semibold">{department}</span><span className="text-slate-500">{count}</span></div><div className="h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-slate-900 transition-all" style={{ width: `${(count / max) * 100}%` }} /></div></div>;
+              })}
             </div>
-          </div>
+          </section>
+        )}
 
-          <div className="rounded-3xl bg-white/80 p-8 shadow-lg backdrop-blur-xl">
-            <div className="mb-6 flex items-center gap-3">
-              <Search className="text-blue-600" />
-
-              <h2 className="text-2xl font-bold">Knowledge Usage</h2>
-            </div>
-
-            <div className="space-y-5">
-              <div className="flex justify-between rounded-xl bg-slate-50 p-4">
-                <span>Daily Searches</span>
-
-                <span className="font-bold">1,245</span>
-              </div>
-
-              <div className="flex justify-between rounded-xl bg-slate-50 p-4">
-                <span>AI Responses</span>
-
-                <span className="font-bold">4,812</span>
-              </div>
-
-              <div className="flex justify-between rounded-xl bg-slate-50 p-4">
-                <span>Automation Runs</span>
-
-                <span className="font-bold">684</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Recent Activity */}
-
-        <div className="rounded-3xl bg-white/80 p-8 shadow-lg backdrop-blur-xl">
-          <div className="mb-8 flex items-center gap-3">
-            <Activity className="text-violet-600" />
-
-            <h2 className="text-2xl font-bold">Recent Activity</h2>
-          </div>
-
-          <div className="space-y-4">
-            {recentActivities.map((activity) => (
-              <div
-                key={activity}
-                className="
-                  flex
-                  items-center
-                  gap-4
-                  rounded-2xl
-                  border
-                  border-slate-100
-                  bg-slate-50
-                  p-5
-                  transition-all
-                  duration-300
-                  hover:-translate-y-1
-                  hover:shadow-lg
-                "
-              >
-                <div className="rounded-full bg-emerald-100 p-2">
-                  <CheckCircle2 className="text-emerald-600" />
-                </div>
-
-                <span className="font-medium text-slate-700">{activity}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <section className="grid gap-5 md:grid-cols-3">
+          <div className="rounded-3xl border border-emerald-100 bg-emerald-50 p-6"><CheckCircle2 className="text-emerald-600" /><h3 className="mt-4 font-bold">Completed</h3><p className="mt-1 text-3xl font-bold text-emerald-700">{metrics.completed}</p></div>
+          <div className="rounded-3xl border border-amber-100 bg-amber-50 p-6"><Clock3 className="text-amber-600" /><h3 className="mt-4 font-bold">In Progress</h3><p className="mt-1 text-3xl font-bold text-amber-700">{metrics.pending}</p></div>
+          <div className="rounded-3xl border border-red-100 bg-red-50 p-6"><XCircle className="text-red-600" /><h3 className="mt-4 font-bold">Rejected</h3><p className="mt-1 text-3xl font-bold text-red-700">{metrics.rejected}</p></div>
+        </section>
       </div>
     </Page>
   );
