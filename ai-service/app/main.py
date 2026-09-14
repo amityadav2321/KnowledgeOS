@@ -64,7 +64,7 @@ def search(payload: SearchRequest):
         "version": best.get("version"),
         "status": best.get("status"),
         "effective_date": best.get("effective_date"),
-        "review_date": best.get("effective_date"),
+        "review_date": best.get("review_date"),
         "excerpt": results[0].get("text", "") if results else "",
         "related": [item.get("title") for item in sources[1:] if item.get("title")],
         "score": best.get("score", 0),
