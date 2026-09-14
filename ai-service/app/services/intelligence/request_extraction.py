@@ -40,11 +40,14 @@ def extract_amount(text):
 
 
 def extract_item(text):
+    # Prefer a bounded capture so phrases such as
+    # "purchase a laptop for ₹80,000" return "laptop"
+    # instead of swallowing the amount clause.
     patterns = [
-        r"\b(?:purchase|buy|procure|order|get)\s+(?:a|an|the)?\s*([a-z][a-z0-9-]*(?:\s+[a-z][a-z0-9-]*){0,3})",
+        r"\b(?:purchase|buy|procure|order|get)\s+(?:a|an|the)?\s*([a-z][a-z0-9-]*(?:\s+[a-z][a-z0-9-]*){0,3}?)(?=\s+(?:for|with|from|under|at|worth|costing)\b|\s*[₹]|\s+(?:rs\.?|inr)\b|[,.!?]|$)",
         r"\b(?:for|of)\s+(?:a|an|the)?\s*(laptop|computer|desktop|monitor|mobile|phone|tablet|printer|equipment)\b",
     ]
-    stop = {"for", "with", "from", "under", "at", "costing", "worth", "for"}
+    stop = {"for", "with", "from", "under", "at", "costing", "worth"}
     for pattern in patterns:
         match = re.search(pattern, text, re.IGNORECASE)
         if not match:
