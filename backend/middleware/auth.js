@@ -4,70 +4,33 @@ export function authenticate(req, res, next) {
   const token = req.headers.authorization?.split(' ')[1];
 
   if (!token) {
-    return res.status(401).json({
-      message: 'Authentication required'
-    });
+    return res.status(401).json({ message: 'Authentication required' });
   }
 
   try {
-    req.user = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    );
-
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
     next();
   } catch {
-    return res.status(401).json({
-      message: 'Invalid or expired session'
-    });
+    return res.status(401).json({ message: 'Invalid or expired session' });
   }
 }
 
-/**
- * Role-based authorization.
- *
- * Example:
- * authorize('Department Processor', 'Department Head')
- */
 export function authorize(...roles) {
   return (req, res, next) => {
     if (!roles.includes(req.user.role)) {
-      return res.status(403).json({
-        message: 'You do not have permission for this action'
-      });
+      return res.status(403).json({ message: 'You do not have permission for this action' });
     }
-
     next();
   };
 }
 
-/**
- * Department-aware authorization.
- *
- * Example:
- * authorizeDepartment(
- *   ['Department Processor', 'Department Head'],
- *   ['IT']
- * )
- */
-export function authorizeDepartment(
-  roles = [],
-  departments = []
-) {
+export function authorizeDepartment(roles = [], departments = []) {
   return (req, res, next) => {
-    const roleAllowed =
-      roles.length === 0 ||
-      roles.includes(req.user.role);
-
-    const departmentAllowed =
-      departments.length === 0 ||
-      departments.includes(req.user.department);
+    const roleAllowed = roles.length === 0 || roles.includes(req.user.role);
+    const departmentAllowed = departments.length === 0 || departments.includes(req.user.department);
 
     if (!roleAllowed || !departmentAllowed) {
-      return res.status(403).json({
-        message:
-          'You do not have permission for this department action'
-      });
+      return res.status(403).json({ message: 'You do not have permission for this department action' });
     }
 
     next();
@@ -75,33 +38,19 @@ export function authorizeDepartment(
 }
 
 /**
- * Allows a user when they match either:
- *
- * 1. one of the supplied roles
- * 2. one of the supplied departments
- *
- * Useful for broader organizational access.
+ * Accepts either the object form { roles, departments } or the legacy
+ * authorizeAny(['Role A', 'Role B']) form used by existing routes.
  */
-export function authorizeAny({
-  roles = [],
-  departments = []
-} = {}) {
+export function authorizeAny(options = {}) {
+  const normalized = Array.isArray(options) ? { roles: options } : options;
+  const { roles = [], departments = [] } = normalized;
+
   return (req, res, next) => {
-    const roleAllowed =
-      roles.length > 0 &&
-      roles.includes(req.user.role);
+    const roleAllowed = roles.length > 0 && roles.includes(req.user.role);
+    const departmentAllowed = departments.length > 0 && departments.includes(req.user.department);
 
-    const departmentAllowed =
-      departments.length > 0 &&
-      departments.includes(req.user.department);
+    if (roleAllowed || departmentAllowed) return next();
 
-    if (roleAllowed || departmentAllowed) {
-      return next();
-    }
-
-    return res.status(403).json({
-      message:
-        'You do not have permission for this action'
-    });
+    return res.status(403).json({ message: 'You do not have permission for this action' });
   };
 }
