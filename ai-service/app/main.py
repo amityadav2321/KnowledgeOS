@@ -1,17 +1,33 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 from app.api.intelligence_api import router as intelligence_router
 from app.api.knowledge_api import router as knowledge_router
+from app.services.rag.local_generator import generate_local_answer
 
 
 app = FastAPI(
     title="KnowledgeOS AI Service",
     version="1.0.0",
-    description="Knowledge-grounded request intelligence and RAG service for KnowledgeOS.",
+    description="Knowledge-grounded request intelligence and local RAG service for KnowledgeOS.",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"https?://(localhost|127\\.0\\.1)(:\\d+)?$",
+    allow_methods=["*"],
+    allow_headers=["*"],
+    allow_credentials=False,
 )
 
 app.include_router(intelligence_router)
 app.include_router(knowledge_router)
+
+
+class SearchRequest(BaseModel):
+    question: str
+    top_k: int = 5
 
 
 @app.get("/")
@@ -27,4 +43,29 @@ def health():
     return {
         "status": "ok",
         "service": "ai-service",
+    }
+
+
+@app.post("/search")
+def search(payload: SearchRequest):
+    result = generate_local_answer(payload.question, top_k=max(1, min(payload.top_k, 10)))
+    sources = result.get("sources") or []
+    results = result.get("results") or []
+    best = sources[0] if sources else {}
+
+    return {
+        "answer": result.get("answer", ""),
+        "source": best.get("title"),
+        "file": best.get("source_file"),
+        "department": best.get("department"),
+        "document_id": best.get("document_id"),
+        "version": best.get("version"),
+        "status": best.get("status"),
+        "effective_date": best.get("effective_date"),
+        "review_date": best.get("review_date"),
+        "excerpt": results[0].get("text", "") if results else "",
+        "related": [item.get("title") for item in sources[1:] if item.get("title")],
+        "score": best.get("score", 0),
+        "confidence": "High" if float(best.get("score", 0) or 0) >= 0.30 else ("Best available match" if best else "No relevant match"),
+        "sources": sources,
     }
