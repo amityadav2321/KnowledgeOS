@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Header from "./components/Header";
 import LoginPage from "./pages/LoginPage";
+import SignupPage from "./pages/SignupPage";
 import HomePage from "./pages/HomePage";
 import DocumentsPage from "./pages/DocumentsPage";
 import ChatPage from "./pages/ChatPage";
@@ -17,7 +18,7 @@ function ProtectedRoute({ user, permission, children }) {
 
 export default function App() {
   const [user, setUser] = useState(session());
-  if (!user) return <LoginPage onLogin={setUser} />;
+  if (!user) return <Routes><Route path="/signup" element={<SignupPage />} /><Route path="*" element={<LoginPage onLogin={setUser} />} /></Routes>;
 
   return (
     <div className="min-h-screen bg-slate-50">

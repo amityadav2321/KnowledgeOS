@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from app.api.document_file_api import router as document_file_router
 from app.api.intelligence_api import router as intelligence_router
 from app.api.knowledge_api import router as knowledge_router
-from app.services.intelligence.request_extraction import infer_intent, looks_like_knowledge_question
+from app.services.intelligence.request_extraction import infer_intent, classify_action_intent
 from app.services.rag.local_generator import generate_local_answer
 
 
@@ -50,7 +50,11 @@ def search(payload: SearchRequest):
     sources = result.get("sources") or []
     best = sources[0] if sources else {}
     intent = infer_intent(question)
-    action_required = bool(intent) and not looks_like_knowledge_question(question)
+    action_kind = classify_action_intent(question)
+    action_required = action_kind in {"ACTION_REQUEST", "ACTION_HOW_TO"}
+    recommendation = None
+    if action_required and intent:
+        recommendation = {"id": intent, "label": f"Start {intent.replace('_REQUEST', '').replace('_', ' ').title()} Request"}
 
     return {
         "answer": result.get("answer", ""),
@@ -67,5 +71,7 @@ def search(payload: SearchRequest):
         "confidence": "High" if float(best.get("score", 0) or 0) >= 0.30 else ("Best available match" if best else "No relevant match"),
         "sources": sources,
         "action_required": action_required,
+        "action_kind": action_kind,
         "intent": intent,
+        "recommended_workflow": recommendation,
     }

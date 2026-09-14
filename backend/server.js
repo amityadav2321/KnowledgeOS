@@ -146,6 +146,20 @@ app.post('/api/knowledge/reindex', authenticate, authorizeAny(['Knowledge Admini
   } catch (error) { next(error); }
 });
 
+app.post('/api/auth/register', async (req, res, next) => {
+  try {
+    const { name, email, password } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (cleanName.length < 2) return res.status(400).json({ message: 'Please enter your full name.' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return res.status(400).json({ message: 'Please enter a valid email address.' });
+    if (typeof password !== 'string' || password.length < 8) return res.status(400).json({ message: 'Password must contain at least 8 characters.' });
+    if (await User.exists({ email: cleanEmail })) return res.status(409).json({ message: 'An account already exists for this email address.' });
+    await User.create({ name: cleanName, email: cleanEmail, passwordHash: await bcrypt.hash(password, 12), role: 'Employee', department: 'IT', active: true });
+    res.status(201).json({ message: 'Account created. Please sign in.' });
+  } catch (error) { next(error); }
+});
+
 app.get('/api/knowledge/documents', authenticate, async (_req, res, next) => {
   try { res.json(await callAI('/knowledge/documents')); } catch (error) { next(error); }
 });

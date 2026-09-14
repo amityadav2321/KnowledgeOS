@@ -4,7 +4,9 @@ import bcrypt from 'bcryptjs';
 import User from './models/User.js';
 
 const accounts = [
-  ['Aarav Employee', 'employee@knowledgeos.demo', 'employee123', 'Employee', 'IT'],
+  ['Amit Yadav', 'amit.yadav@knowledgeos.demo', 'employee123', 'Employee', 'IT'],
+  ['Akshay Aute', 'akshay.aute@knowledgeos.demo', 'employee123', 'Employee', 'IT'],
+  ['Abhijit Bamdale', 'abhijit.bamdale@knowledgeos.demo', 'employee123', 'Employee', 'IT'],
   ['Meera Manager', 'manager@knowledgeos.demo', 'manager123', 'Reporting Manager', 'IT'],
   ['Priya Admin', 'admin@knowledgeos.demo', 'admin123', 'System Administrator', 'IT'],
   ['Rohan HR', 'hr@knowledgeos.demo', 'hr123', 'HR Administrator', 'HR'],
@@ -37,7 +39,7 @@ for (const [name, email, password, role, department] of accounts) {
 }
 
 const manager = await User.findOne({ email: 'manager@knowledgeos.demo' });
-await User.updateOne({ email: 'employee@knowledgeos.demo' }, { $set: { manager: manager?._id || null } });
+await User.updateMany({ role: 'Employee' }, { $set: { manager: manager?._id || null } });
 
 console.log('KnowledgeOS organizational users seeded');
 await mongoose.disconnect();

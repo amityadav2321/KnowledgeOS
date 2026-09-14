@@ -36,6 +36,18 @@ def looks_like_knowledge_question(text):
     return text.startswith(question_starts) and not text.startswith(action_phrases)
 
 
+def classify_action_intent(text):
+    """Deterministic UX classification; workflow authority remains in Node."""
+    value = str(text or "").strip().lower()
+    if not infer_intent(value):
+        return "KNOWLEDGE_ONLY"
+    if re.match(r"^(how (do|can) i|what (do i|are the steps)).*\b(apply|request|purchase|buy|claim|report|access)\b", value):
+        return "ACTION_HOW_TO"
+    if re.match(r"^(i (want|need|would like)|please |apply|request|buy|purchase|claim|report|raise)\b", value):
+        return "ACTION_REQUEST"
+    return "KNOWLEDGE_ONLY"
+
+
 def infer_intent(text):
     text = text.lower().strip()
     for intent, patterns in INTENT_PATTERNS.items():

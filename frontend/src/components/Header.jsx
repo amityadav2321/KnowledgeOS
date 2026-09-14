@@ -10,6 +10,7 @@ import {
 import { Link, useLocation } from "react-router-dom";
 
 import { can, signOut } from "../services/auth";
+import KnowledgeOSLogo from "./KnowledgeOSLogo";
 
 const links = [
   ["/", "home", "Home", LayoutDashboard],
@@ -29,13 +30,7 @@ export default function Header({ user, onLogout }) {
           to="/"
           className="flex items-center gap-3 text-xl font-extrabold text-slate-900"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-lg font-bold text-white shadow-md transition-transform duration-300 hover:scale-110">
-            K
-          </div>
-
-          <span className="hidden sm:block">
-            KnowledgeOS
-          </span>
+          <KnowledgeOSLogo />
         </Link>
 
         <nav className="hidden items-center gap-2 md:flex">
@@ -77,7 +72,7 @@ export default function Header({ user, onLogout }) {
               </p>
 
               <p className="text-xs text-slate-500">
-                {user.role}
+                {user.role} · {user.department}
               </p>
             </div>
           </div>

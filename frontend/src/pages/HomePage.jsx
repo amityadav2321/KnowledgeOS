@@ -10,28 +10,28 @@ import {
 } from "lucide-react";
 
 import Page from "../components/Page";
-import { documents } from "../data/documents";
+import KnowledgeOSLogo from "../components/KnowledgeOSLogo";
 
 export default function HomePage({ user }) {
-  const stats = [
+  const capabilities = [
     {
-      title: "Enterprise Documents",
-      value: documents.length,
+      title: "Knowledge Intelligence",
+      value: "Search",
       icon: FileText,
     },
     {
-      title: "Secure Access",
-      value: user.role,
+      title: "Grounded AI",
+      value: "Evidence",
       icon: ShieldCheck,
     },
     {
-      title: "AI Retrieval",
-      value: "98%",
+      title: "Intelligent Workflows",
+      value: "Route",
       icon: Brain,
     },
     {
-      title: "Workflows",
-      value: "2",
+      title: "Traceability",
+      value: "Audit",
       icon: Workflow,
     },
   ];
@@ -60,25 +60,24 @@ export default function HomePage({ user }) {
   return (
     <Page
       title="KnowledgeOS"
-      intro={`Welcome back, ${user.name}.`}
+      intro="Understand knowledge. Start the right workflow."
     >
       <section className="py-12 text-center">
-        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-5 py-2 text-sm font-semibold text-emerald-700">
+        <KnowledgeOSLogo className="justify-center" />
+        <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-5 py-2 text-sm font-semibold text-emerald-700">
           <Sparkles size={16} />
           Enterprise Intelligence Platform
         </div>
 
         <h1 className="mt-8 text-5xl font-extrabold leading-tight lg:text-7xl">
-          Knowledge that works
+          Your organization’s knowledge,
           <span className="block text-emerald-600">
-            when people work
+            connected to intelligent workflows.
           </span>
         </h1>
 
         <p className="mx-auto mt-6 max-w-3xl text-lg text-slate-500">
-          Search policies, retrieve enterprise knowledge,
-          ask AI-powered questions, and automate workflows
-          from a single platform.
+          Ask questions. Understand policies. Start the right workflow automatically.
         </p>
 
         <div className="mt-10 flex flex-wrap justify-center gap-4">
@@ -98,7 +97,7 @@ export default function HomePage({ user }) {
               hover:scale-105
             "
           >
-            Try AI Assistant
+            Ask KnowledgeOS
 
             <ArrowRight size={18} />
           </a>
@@ -118,13 +117,13 @@ export default function HomePage({ user }) {
               hover:text-emerald-600
             "
           >
-            Browse Documents
+            Explore Workflows
           </a>
         </div>
       </section>
 
       <section className="mt-16 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat) => {
+        {capabilities.map((stat) => {
           const Icon = stat.icon;
 
           return (
@@ -145,7 +144,7 @@ export default function HomePage({ user }) {
             >
               <Icon className="h-10 w-10 text-emerald-600" />
 
-              <h2 className="mt-6 text-4xl font-bold">
+              <h2 className="mt-6 text-xl font-bold">
                 {stat.value}
               </h2>
 

@@ -2,17 +2,6 @@ const STORAGE_KEY = "knowledgeos-session";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
-// Demo credentials are intentionally exposed for the local/demo build.
-export const users = [
-  { name: "Aarav Employee", email: "employee@knowledgeos.demo", password: "employee123", role: "Employee", department: "IT" },
-  { name: "Meera Manager", email: "manager@knowledgeos.demo", password: "manager123", role: "Reporting Manager", department: "IT" },
-  { name: "Priya Admin", email: "admin@knowledgeos.demo", password: "admin123", role: "System Administrator", department: "IT" },
-  { name: "Rohan HR", email: "hr@knowledgeos.demo", password: "hr123", role: "HR Administrator", department: "HR" },
-  { name: "Neha IT Processor", email: "it.processor@knowledgeos.demo", password: "itprocessor123", role: "Department Processor", department: "IT" },
-  { name: "Vikram Security Head", email: "security.head@knowledgeos.demo", password: "securityhead123", role: "Department Head", department: "INFORMATION_SECURITY" },
-  { name: "Ananya Knowledge Admin", email: "knowledge@knowledgeos.demo", password: "knowledge123", role: "Knowledge Administrator", department: "HR" },
-];
-
 export const permissions = {
   Employee: ["home", "documents", "chat", "requests"],
   "Reporting Manager": ["home", "documents", "chat", "requests", "dashboard", "approve"],
@@ -86,6 +75,13 @@ export async function apiRequest(path, options = {}) {
   try { data = await response.json(); } catch { data = null; }
   if (!response.ok) throw new Error(data?.message || "Request failed");
   return response.status === 204 ? null : data;
+}
+
+export async function signUp(name, email, password) {
+  const response = await fetch(`${API_URL}/auth/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, email, password }) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || "Unable to create account");
+  return data;
 }
 
 export async function openProtectedPdf(path) {
