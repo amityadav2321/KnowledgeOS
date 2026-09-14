@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Send, FileText, Sparkles, Clock3, BookOpen, ChevronRight, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import Page from "../components/Page";
+import { apiRequest, openProtectedPdf } from "../services/auth";
 
 const intentLabels = {
   LEAVE_REQUEST: "Apply for Leave",
@@ -34,13 +35,10 @@ export default function ChatPage() {
     setBusy(true);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/search", {
+      const hit = await apiRequest("/knowledge/search", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, top_k: 5 }),
       });
-      if (!response.ok) throw new Error(`Search request failed: ${response.status}`);
-      const hit = await response.json();
       setMessages((previous) => [...previous, { question, ...hit }]);
     } catch (error) {
       console.error("Knowledge search error:", error);
@@ -103,7 +101,7 @@ export default function ChatPage() {
 
                 {(message.effective_date || message.review_date) && <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-500">{message.effective_date && <span>Effective: {message.effective_date}</span>}{message.review_date && <span>Review: {message.review_date}</span>}</div>}
 
-                {message.file && <a href={`http://127.0.0.1:8000/knowledge/file/${encodeURIComponent(message.file)}`} target="_blank" rel="noreferrer" className="mt-5 flex items-center gap-4 rounded-2xl border border-slate-200 p-4 transition hover:border-teal-600 hover:bg-white"><FileText size={20} className="shrink-0 text-teal-700" /><div className="min-w-0 flex-1"><div className="text-xs text-slate-500">Source document</div><div className="break-words font-semibold text-slate-900">{message.source || message.file}</div>{message.document_id && <div className="mt-1 text-xs text-slate-500">Document ID: {message.document_id}</div>}</div><BookOpen size={18} className="shrink-0 text-slate-400" /></a>}
+                {message.file && <button type="button" onClick={() => openProtectedPdf(`/knowledge/file/${encodeURIComponent(message.file)}`).catch(console.error)} className="mt-5 flex w-full items-center gap-4 rounded-2xl border border-slate-200 p-4 text-left transition hover:border-teal-600 hover:bg-white"><FileText size={20} className="shrink-0 text-teal-700" /><div className="min-w-0 flex-1"><div className="text-xs text-slate-500">Source document</div><div className="break-words font-semibold text-slate-900">{message.source || message.file}</div>{message.document_id && <div className="mt-1 text-xs text-slate-500">Document ID: {message.document_id}</div>}</div><BookOpen size={18} className="shrink-0 text-slate-400" /></button>}
 
                 {message.related?.length > 0 && <details className="group mt-4 rounded-2xl border border-slate-200"><summary className="flex cursor-pointer list-none items-center gap-2 p-4 font-semibold text-slate-700"><ChevronRight size={18} className="transition-transform group-open:rotate-90" />Related documents</summary><div className="border-t border-slate-200 p-4"><div className="space-y-3">{relatedDocuments.map((document, relatedIndex) => <div key={relatedIndex} className="flex items-start gap-3 rounded-xl bg-slate-50 p-3"><FileText size={17} className="mt-0.5 shrink-0 text-teal-700" /><span className="text-sm leading-6 text-slate-600">{typeof document === "string" ? document : JSON.stringify(document)}</span></div>)}</div></div></details>}
               </div>

@@ -80,7 +80,25 @@ async function analyzeWithAI(requestText, topK = 5) {
 }
 
 function buildKnowledgeEvidence(sources = []) {
-  return Array.isArray(sources) ? sources.map((source) => ({ source: source.source || source.document_id || 'Knowledge Base', title: source.title || source.document_id || 'Knowledge document', excerpt: source.excerpt || source.content || '', relevance: Number(source.relevance ?? source.score ?? 0), documentVersion: source.document_version || source.version || null })) : [];
+  return Array.isArray(sources) ? sources.map((source) => ({ source: source.source || source.document_id || 'Knowledge Base', documentId: source.document_id || null, title: source.title || source.document_id || 'Knowledge document', excerpt: source.excerpt || source.content || '', relevance: Number(source.relevance ?? source.score ?? 0), documentVersion: source.document_version || source.version || null, status: source.status || null, effectiveDate: source.effective_date || null })) : [];
+}
+
+async function callAI(path, options = {}) {
+  const response = await fetch(`${AI_SERVICE_URL}${path}`, { ...options, signal: options.signal || AbortSignal.timeout(120000) });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(payload.detail || `AI service returned ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+
+function canViewRequest(request, user) {
+  if (user.role === 'System Administrator') return true;
+  if (String(request.createdBy?._id || request.createdBy) === String(user.id)) return true;
+  const active = request.stages?.find((stage) => stage.status === 'ACTIVE');
+  return Boolean(active && canActOnStage(active, user));
 }
 
 function normalizeStages(stages = []) {
@@ -128,6 +146,28 @@ app.post('/api/knowledge/reindex', authenticate, authorizeAny(['Knowledge Admini
   } catch (error) { next(error); }
 });
 
+app.get('/api/knowledge/documents', authenticate, async (_req, res, next) => {
+  try { res.json(await callAI('/knowledge/documents')); } catch (error) { next(error); }
+});
+
+app.post('/api/knowledge/search', authenticate, async (req, res, next) => {
+  try {
+    const question = String(req.body?.question || '').trim();
+    if (question.length < 3) return res.status(400).json({ message: 'Question must be at least 3 characters' });
+    res.json(await callAI('/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, top_k: req.body?.top_k || 5 }) }));
+  } catch (error) { next(error); }
+});
+
+app.get('/api/knowledge/file/:filename', authenticate, async (req, res, next) => {
+  try {
+    const filename = String(req.params.filename || '');
+    if (filename !== filename.split(/[\\/]/).pop() || !filename.toLowerCase().endsWith('.pdf')) return res.status(400).json({ message: 'Invalid PDF filename' });
+    const response = await fetch(`${AI_SERVICE_URL}/knowledge/file/${encodeURIComponent(filename)}`, { signal: AbortSignal.timeout(120000) });
+    if (!response.ok) return res.status(response.status).json({ message: 'Document not found' });
+    res.type('application/pdf').send(Buffer.from(await response.arrayBuffer()));
+  } catch (error) { next(error); }
+});
+
 app.post('/api/requests/analyze', authenticate, authorize('Employee'), async (req, res, next) => {
   try {
     const { request, top_k = 5 } = req.body || {};
@@ -153,10 +193,14 @@ app.post('/api/requests', authenticate, authorize('Employee'), async (req, res, 
     const intent = analysis.intent || 'UNKNOWN';
     const department = normalizeDepartment(analysis.department);
     if (intent === 'KNOWLEDGE_QUERY' || normalizeBoolean(analysis.action_required) === false) return res.status(422).json({ message: 'This is a knowledge question, not an actionable workflow request.', analysis, sources: buildKnowledgeEvidence(ai.sources) });
+    if (Number(analysis.confidence || 0) < 0.5) return res.status(422).json({ message: 'The request could not be confidently classified. Please clarify the request before creating a workflow.', analysis, sources: buildKnowledgeEvidence(ai.sources) });
     const workflow = resolveWorkflow({ intent, entities: analysis.entities || {}, priority: normalizePriority(analysis.priority) });
     const stages = normalizeStages(workflow.stages);
     const employee = await User.findById(req.user.id).select('-passwordHash');
-    const created = await Request.create({ rawRequest, intent, department: department || workflow.department, entities: analysis.entities || {}, confidence: Number(analysis.confidence || 0), actionRequired: normalizeBoolean(analysis.action_required, true), knowledgeEvidence: buildKnowledgeEvidence(ai.sources), workflowId: workflow.workflowId, workflowVersion: workflow.workflowVersion, currentStage: workflow.currentStage, stages, status: stages.some((stage) => stage.status === 'ACTIVE') ? 'IN_PROGRESS' : 'PENDING', createdBy: employee._id, employee: employee._id, requestType: intent, reason: rawRequest, auditTrail: [{ action: 'REQUEST_CREATED', actor: employee._id, details: { intent, department, workflowId: workflow.workflowId }, timestamp: new Date() }] });
+    const activeStage = stages.find((stage) => stage.status === 'ACTIVE');
+    if (activeStage?.role === 'Reporting Manager' && employee.manager) activeStage.assignedTo = employee.manager;
+    const evidence = buildKnowledgeEvidence(ai.sources);
+    const created = await Request.create({ rawRequest, intent, department: workflow.department, priority: normalizePriority(analysis.priority), entities: analysis.entities || {}, confidence: Number(analysis.confidence || 0), actionRequired: normalizeBoolean(analysis.action_required, true), knowledgeEvidence: evidence, routingMetadata: workflow.routingMetadata, workflowId: workflow.workflowId, workflowVersion: workflow.workflowVersion, currentStage: workflow.currentStage, stages, status: stages.some((stage) => stage.status === 'ACTIVE') ? 'IN_PROGRESS' : 'PENDING', createdBy: employee._id, employee: employee._id, requestType: intent, reason: rawRequest, auditTrail: [{ action: 'REQUEST_CREATED', actor: employee._id, details: { intent, department: workflow.department, workflowId: workflow.workflowId }, timestamp: new Date() }, { action: 'AI_ANALYZED', actor: employee._id, details: { confidence: Number(analysis.confidence || 0), entities: analysis.entities || {} }, timestamp: new Date() }, { action: 'KNOWLEDGE_RETRIEVED', actor: employee._id, details: { evidenceCount: evidence.length }, timestamp: new Date() }, { action: 'POLICY_APPLIED', actor: employee._id, details: { policyApplied: workflow.policyApplied, policyReason: workflow.policyReason, routingMetadata: workflow.routingMetadata }, timestamp: new Date() }, { action: 'WORKFLOW_STARTED', actor: employee._id, details: { currentStage: workflow.currentStage }, timestamp: new Date() }, { action: 'STAGE_ACTIVATED', actor: employee._id, details: { stage: workflow.currentStage }, timestamp: new Date() }] });
     res.status(201).json({ request: await Request.findById(created._id).populate('createdBy employee', '-passwordHash'), analysis, workflow });
   } catch (error) { next(error); }
 });
@@ -165,6 +209,7 @@ app.get('/api/requests/:id', authenticate, async (req, res, next) => {
   try {
     const request = await Request.findById(req.params.id).populate('createdBy employee', '-passwordHash').populate('stages.assignedTo', '-passwordHash').populate('decisionHistory.performedBy', '-passwordHash');
     if (!request) return res.status(404).json({ message: 'Request not found' });
+    if (!canViewRequest(request, req.user)) return res.status(403).json({ message: 'You do not have permission to view this request' });
     res.json({ request });
   } catch (error) { next(error); }
 });
@@ -184,8 +229,10 @@ async function handleWorkflowAction(req, res, next) {
     request.stages = result.stages;
     request.currentStage = result.currentStage;
     request.status = result.status;
-    request.decisionHistory.push({ stage: stage.key, action, performedBy: req.user.id, note: String(note || ''), timestamp: new Date() });
-    request.auditTrail.push({ action: `WORKFLOW_${action}`, actor: req.user.id, details: { stage: stage.key, note: String(note || '') }, timestamp: new Date() });
+    const historyAction = { APPROVE: 'APPROVED', REJECT: 'REJECTED', PROCESS: 'PROCESSED', ESCALATE: 'ESCALATED' }[action];
+    request.decisionHistory.push({ stage: stage.key, action: historyAction, performedBy: req.user.id, note: String(note || ''), timestamp: new Date() });
+    request.auditTrail.push({ action: historyAction, actor: req.user.id, details: { stage: stage.key, note: String(note || '') }, timestamp: new Date() });
+    if (result.currentStage) request.auditTrail.push({ action: 'STAGE_ACTIVATED', actor: req.user.id, details: { previousStage: stage.key, newStage: result.currentStage }, timestamp: new Date() });
     if (result.status === 'REJECTED' || result.status === 'COMPLETED') request.decisionNote = String(note || '');
     await request.save();
     res.json({ request: await Request.findById(request._id).populate('createdBy employee', '-passwordHash'), workflow: result });
@@ -197,8 +244,8 @@ app.post('/api/requests/:id/decision', authenticate, authorizeAny(['Reporting Ma
 
 app.get('/api/requests', authenticate, async (req, res, next) => {
   try {
-    const query = req.user.role === 'Employee' ? { createdBy: req.user.id } : {};
-    const requests = await Request.find(query).populate('createdBy employee', '-passwordHash').sort({ createdAt: -1 });
+    const all = await Request.find(req.user.role === 'Employee' ? { createdBy: req.user.id } : {}).populate('createdBy employee', '-passwordHash').sort({ createdAt: -1 });
+    const requests = req.user.role === 'Employee' || req.user.role === 'System Administrator' ? all : all.filter((request) => canViewRequest(request, req.user));
     res.json({ requests });
   } catch (error) { next(error); }
 });

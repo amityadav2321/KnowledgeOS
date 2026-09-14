@@ -10,7 +10,7 @@ from app.services.rag.embeddings import generate_embeddings
 VECTOR_STORE_DIR = Path(__file__).resolve().parents[3] / "vector_store"
 EMBEDDINGS_FILE = VECTOR_STORE_DIR / "embeddings.npy"
 METADATA_FILE = VECTOR_STORE_DIR / "metadata.json"
-DOCUMENT_ROOT = Path(__file__).resolve().parents[3] / "data" / "documents"
+DOCUMENT_ROOT = Path(__file__).resolve().parents[4] / "data" / "documents"
 
 
 def rebuild_vector_store() -> dict:

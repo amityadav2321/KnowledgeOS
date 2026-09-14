@@ -6,7 +6,7 @@ INTENT_PATTERNS = {
     "REIMBURSEMENT_REQUEST": [r"\b(?:reimburse|reimbursement|expense claim|claim.*expense|claim.*reimburse)\b"],
     "PURCHASE_REQUEST": [r"\b(?:purchase|buy|procure|order)\b", r"\b(?:want|need)\b.*\b(?:laptop|computer|monitor|phone|device|equipment)\b"],
     "ACCESS_REQUEST": [r"\b(?:access|permission|authorize|grant access)\b"],
-    "SECURITY_INCIDENT": [r"\b(?:security incident|phishing|malware|ransomware|data breach|suspicious activity|account compromised)\b"],
+    "SECURITY_INCIDENT": [r"\b(?:security incident|phishing|malware|ransomware|data breach|suspicious activity|account compromised|compromised my account|someone .*access(?:ing)? .*account|hack(?:ed|ing)?)\b"],
     "FACILITIES_REQUEST": [r"\b(?:facilities|facility|maintenance|repair|broken|hazard|cable|air conditioner|ac)\b"],
     "IT_SERVICE_REQUEST": [r"\b(?:it support|service desk|technical support|computer not working|laptop not working)\b"],
 }
@@ -84,6 +84,11 @@ def extract_device_type(text):
     return None
 
 
+def extract_resource(text):
+    match = re.search(r"\b(?:access to|access|permission for|permission to)\s+(?:the\s+)?(.+?)(?:[.!?]|$)", text, re.IGNORECASE)
+    return match.group(1).strip() if match else None
+
+
 def deterministic_enrichment(request, analysis):
     """Fill explicit request fields and enforce deterministic safety guardrails."""
     knowledge_question = looks_like_knowledge_question(request)
@@ -91,6 +96,7 @@ def deterministic_enrichment(request, analysis):
     amount = extract_amount(request)
     item = extract_item(request)
     device = extract_device_type(request)
+    resource = extract_resource(request)
 
     if knowledge_question or analysis.intent == "KNOWLEDGE_QUERY":
         analysis.intent = "KNOWLEDGE_QUERY"
@@ -111,6 +117,11 @@ def deterministic_enrichment(request, analysis):
         analysis.entities.item = item
     if device and not analysis.entities.device_type:
         analysis.entities.device_type = device
+    if resource and not analysis.entities.resource:
+        analysis.entities.resource = resource
+
+    if analysis.intent == "SECURITY_INCIDENT" and not analysis.priority in {"HIGH", "CRITICAL"}:
+        analysis.priority = "HIGH"
 
     explicit = int(intent is not None) + int(amount is not None) + int(item is not None)
     if explicit >= 2:

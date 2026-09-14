@@ -5,7 +5,8 @@ from fastapi.responses import FileResponse
 
 
 router = APIRouter(prefix="/knowledge", tags=["Knowledge Documents"])
-ROOT = Path(__file__).resolve().parents[2] / "data" / "documents"
+# Match the ingestion/retrieval corpus at the repository root.
+ROOT = Path(__file__).resolve().parents[3] / "data" / "documents"
 
 
 @router.get("/file/{file_name}")

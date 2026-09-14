@@ -231,9 +231,12 @@ GET  /api/auth/me
 ```text
 POST /api/knowledge/upload
 POST /api/knowledge/reindex
+GET  /api/knowledge/documents
+POST /api/knowledge/search
+GET  /api/knowledge/file/:filename
 ```
 
-These endpoints require Knowledge Administrator or System Administrator authorization.
+Upload and reindex require Knowledge Administrator or System Administrator authorization. Document listing, grounded search, and PDF retrieval require an authenticated session; PDF retrieval accepts only a filename ending in `.pdf` and is resolved by the AI service against its knowledge root.
 
 ### Request intelligence
 
@@ -276,6 +279,8 @@ ESCALATE
 ```
 
 The backend verifies the active stage's role and department before advancing the workflow. Every action is recorded in decision history and the audit trail.
+
+The authoritative workflow engine is `backend/services/policyWorkflowEngine.js`. It reads its configured purchase thresholds from `backend/config/policies.js`; no React component or LLM prompt decides a route. Access requests are deterministically sent to IT or Information Security from the extracted resource classification, and High/Critical incidents are escalated after security triage.
 
 The legacy `/api/requests/:id/decision` endpoint remains available for compatibility and uses the same workflow action handler.
 

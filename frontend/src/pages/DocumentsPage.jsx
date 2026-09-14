@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search, FileText, BookOpen, FolderOpen, RefreshCw, Upload, Database } from "lucide-react";
 import Page from "../components/Page";
-import { apiRequest } from "../services/auth";
+import { apiRequest, openProtectedPdf } from "../services/auth";
 
-const AI_SERVICE_URL = import.meta.env.VITE_AI_SERVICE_URL || "http://127.0.0.1:8000";
 const ADMIN_ROLES = ["Knowledge Administrator", "System Administrator"];
 
 export default function DocumentsPage({ user }) {
@@ -22,9 +21,7 @@ export default function DocumentsPage({ user }) {
     try {
       setLoading(true);
       setError("");
-      const response = await fetch(`${AI_SERVICE_URL}/knowledge/documents`);
-      if (!response.ok) throw new Error("Failed to fetch documents");
-      const data = await response.json();
+      const data = await apiRequest("/knowledge/documents");
       setDocuments(data.documents || []);
     } catch (err) {
       setError("Unable to connect to the Knowledge Repository.");
@@ -155,7 +152,7 @@ export default function DocumentsPage({ user }) {
                   <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-lg bg-slate-100 px-3 py-1 text-xs">Version {document.version}</span><span className="rounded-lg bg-slate-100 px-3 py-1 text-xs">{document.document_type}</span><span className={`rounded-lg px-3 py-1 text-xs font-semibold ${document.status?.toLowerCase() === "active" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{document.status}</span></div>
                   {reliabilityByDocumentId[document.document_id]?.multipleActive && reliabilityByDocumentId[document.document_id]?.latestActiveVersion === document.version && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-700">⚠ Multiple Active Versions — Review required</div>}
                   <div className="mt-4 space-y-1 text-sm text-slate-500"><p><span className="font-medium">Owner:</span> {document.owner}</p><p><span className="font-medium">Effective:</span> {document.effective_date}</p><p><span className="font-medium">Review:</span> {document.review_date}</p></div>
-                  <a href={`${AI_SERVICE_URL}/knowledge/file/${encodeURIComponent(document.source_file)}`} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white"><BookOpen size={16} />Read Document</a>
+                  <button type="button" onClick={() => openProtectedPdf(`/knowledge/file/${encodeURIComponent(document.source_file)}`).catch((err) => setError(err.message))} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white"><BookOpen size={16} />Read Document</button>
                 </article>
               ))}
             </div>

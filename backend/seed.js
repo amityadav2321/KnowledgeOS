@@ -36,5 +36,8 @@ for (const [name, email, password, role, department] of accounts) {
   );
 }
 
+const manager = await User.findOne({ email: 'manager@knowledgeos.demo' });
+await User.updateOne({ email: 'employee@knowledgeos.demo' }, { $set: { manager: manager?._id || null } });
+
 console.log('KnowledgeOS organizational users seeded');
 await mongoose.disconnect();

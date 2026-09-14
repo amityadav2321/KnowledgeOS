@@ -1,7 +1,14 @@
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 
 const requestSchema = new mongoose.Schema(
   {
+    requestId: {
+      type: String,
+      default: () => `KOS-${randomUUID()}`,
+      unique: true,
+      immutable: true
+    },
     /*
     |--------------------------------------------------------------------------
     | Original User Request
@@ -54,6 +61,17 @@ const requestSchema = new mongoose.Schema(
       default: true
     },
 
+    priority: {
+      type: String,
+      enum: ['LOW', 'NORMAL', 'HIGH', 'CRITICAL'],
+      default: 'NORMAL'
+    },
+
+    routingMetadata: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {}
+    },
+
     /*
     |--------------------------------------------------------------------------
     | Knowledge Grounding
@@ -80,6 +98,18 @@ const requestSchema = new mongoose.Schema(
           },
 
           documentVersion: {
+            type: String
+          },
+
+          documentId: {
+            type: String
+          },
+
+          status: {
+            type: String
+          },
+
+          effectiveDate: {
             type: String
           }
         }

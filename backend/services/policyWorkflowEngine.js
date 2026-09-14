@@ -59,7 +59,14 @@ function buildPurchaseStages(baseStages, entities = {}) {
     return { stages: baseStages.map(createStage), policyApplied: false, policyReason: 'No purchase policy configuration was found.', amount };
   }
 
-  const tier = amount <= 25000 ? 1 : amount <= 100000 ? 2 : 3;
+  const tiers = policy.approvalThresholds || [];
+  const tierIndex = tiers.findIndex((rule) => (
+    (rule.condition === 'AMOUNT_LTE' && amount <= rule.value)
+    || (rule.condition === 'AMOUNT_RANGE' && amount >= rule.minValue && amount <= rule.maxValue)
+    || (rule.condition === 'AMOUNT_GT' && amount > rule.value)
+  ));
+  if (tierIndex < 0) return { stages: baseStages.map(createStage), policyApplied: false, policyReason: 'No configured purchase tier matched this amount.', amount };
+  const tier = tierIndex + 1;
   const stages = [
     { key: 'MANAGER_APPROVAL', role: 'Reporting Manager', department: null, type: 'approval' }
   ];
@@ -75,13 +82,24 @@ function buildPurchaseStages(baseStages, entities = {}) {
 
   stages.push({ key: 'PROCUREMENT_PROCESSING', role: 'Department Processor', department: 'FINANCE_PROCUREMENT', type: 'processing' });
 
-  const descriptions = {
-    1: `Purchase amount ₹${amount.toLocaleString('en-IN')} is within Tier 1 (up to ₹25,000): Reporting Manager approval before Procurement processing.`,
-    2: `Purchase amount ₹${amount.toLocaleString('en-IN')} is Tier 2 (₹25,001–₹1,00,000): Reporting Manager approval followed by Finance/Procurement processing.`,
-    3: `Purchase amount ₹${amount.toLocaleString('en-IN')} is Tier 3 (above ₹1,00,000): Reporting Manager, Finance/Procurement, then Department Head approval before Procurement processing.`
-  };
+  return { stages: stages.map(createStage), policyApplied: true, policyReason: policy.approvalThresholds[tierIndex].description, amount, policyTier: `TIER_${tier}` };
+}
 
-  return { stages: stages.map(createStage), policyApplied: true, policyReason: descriptions[tier], amount, policyTier: tier };
+function buildAccessStages(baseStages, entities = {}) {
+  const resource = String(entities.resource || entities.additional?.resource || '').toLowerCase();
+  const securityResource = /production|security|log|audit|privileged|administrator|admin|credential/.test(resource);
+  const department = securityResource ? 'INFORMATION_SECURITY' : 'IT';
+  return {
+    stages: [
+      { key: 'MANAGER_APPROVAL', role: 'Reporting Manager', department: null, type: 'approval' },
+      { key: securityResource ? 'SECURITY_ACCESS_PROCESSING' : 'IT_ACCESS_PROCESSING', role: 'Department Processor', department, type: 'processing' }
+    ].map(createStage),
+    department,
+    policyApplied: true,
+    policyReason: securityResource
+      ? 'The requested resource is security-sensitive, so Information Security processes access after manager approval.'
+      : 'The requested resource is a standard IT resource, so IT processes access after manager approval.'
+  };
 }
 
 function buildITServiceStages(baseStages, entities = {}) {
@@ -126,6 +144,7 @@ export function resolveWorkflow({ intent, entities = {}, priority = 'NORMAL' }) 
     case 'PURCHASE_REQUEST': result = buildPurchaseStages(workflow.stages, entities); break;
     case 'IT_SERVICE_REQUEST': result = buildITServiceStages(workflow.stages, entities); break;
     case 'SECURITY_INCIDENT': result = buildSecurityIncidentStages(workflow.stages, priority); break;
+    case 'ACCESS_REQUEST': result = buildAccessStages(workflow.stages, entities); break;
     default: result = { stages: workflow.stages.map(createStage), policyApplied: false, policyReason: 'Standard workflow configuration applied.' };
   }
 
@@ -133,20 +152,20 @@ export function resolveWorkflow({ intent, entities = {}, priority = 'NORMAL' }) 
   return {
     workflowId: intent,
     workflowName: workflow.name,
-    department: workflow.department,
+    department: result.department || workflow.department,
     workflowVersion: WORKFLOW_VERSION,
     currentStage,
     stages: result.stages,
     policyApplied: result.policyApplied,
     policyReason: result.policyReason,
     policyVersion: getPolicy(intent)?.version || null,
-    routingMetadata: { intent, priority: normalizePriority(priority), entities, policyTier: result.policyTier || null }
+    routingMetadata: { intent, priority: normalizePriority(priority), entities, policyTier: result.policyTier || null, amount: result.amount ?? null }
   };
 }
 
 export function canActOnStage(stage, user) {
   if (!stage || !user || stage.status !== 'ACTIVE') return false;
-  if (stage.role === 'Reporting Manager') return user.role === 'Reporting Manager';
+  if (stage.role === 'Reporting Manager') return user.role === 'Reporting Manager' && (!stage.assignedTo || String(stage.assignedTo) === String(user.id || user._id));
   if (stage.role === 'Department Processor') return user.role === 'Department Processor' && user.department === stage.department;
   if (stage.role === 'Department Head') return user.role === 'Department Head' && (!stage.department || user.department === stage.department);
   if (stage.role === 'HR Administrator') return user.role === 'HR Administrator' && user.department === 'HR';

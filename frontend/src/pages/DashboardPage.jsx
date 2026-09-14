@@ -24,10 +24,7 @@ export default function DashboardPage({ user }) {
         setError("");
         const [requestData, knowledgeData] = await Promise.all([
           apiRequest("/requests"),
-          fetch("http://127.0.0.1:8000/knowledge/documents").then(async (r) => {
-            if (!r.ok) throw new Error("Knowledge service unavailable");
-            return r.json();
-          }),
+          apiRequest("/knowledge/documents"),
         ]);
         if (mounted) {
           setRequests(requestData.requests || []);

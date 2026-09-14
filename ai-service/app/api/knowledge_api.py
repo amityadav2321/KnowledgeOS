@@ -20,7 +20,8 @@ router = APIRouter(
     tags=["Knowledge Intelligence"],
 )
 
-ROOT = Path(__file__).resolve().parents[2] / "data" / "documents"
+# The governed corpus is shared at the repository root, not under ai-service.
+ROOT = Path(__file__).resolve().parents[3] / "data" / "documents"
 
 
 class DocumentUpload(BaseModel):

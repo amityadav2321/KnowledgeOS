@@ -87,3 +87,15 @@ export async function apiRequest(path, options = {}) {
   if (!response.ok) throw new Error(data?.message || "Request failed");
   return response.status === 204 ? null : data;
 }
+
+export async function openProtectedPdf(path) {
+  const response = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${token()}` } });
+  if (!response.ok) {
+    let data = null;
+    try { data = await response.json(); } catch { /* PDF endpoint may return no JSON */ }
+    throw new Error(data?.message || "Unable to open document");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  window.open(url, "_blank", "noopener,noreferrer");
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

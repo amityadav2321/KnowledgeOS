@@ -1,5 +1,9 @@
 import jwt from 'jsonwebtoken';
 
+// Keep development startup usable without an uncommitted .env while using the
+// exact same fallback as the token issuer in server.js.
+const JWT_SECRET = process.env.JWT_SECRET || 'knowledgeos-development-secret';
+
 export function authenticate(req, res, next) {
   const token = req.headers.authorization?.split(' ')[1];
 
@@ -8,7 +12,7 @@ export function authenticate(req, res, next) {
   }
 
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
+    req.user = jwt.verify(token, JWT_SECRET);
     next();
   } catch {
     return res.status(401).json({ message: 'Invalid or expired session' });
