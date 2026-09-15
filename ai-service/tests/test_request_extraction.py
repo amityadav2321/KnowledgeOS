@@ -24,7 +24,7 @@ class RequestExtractionTests(unittest.TestCase):
             ("How can I work from home tomorrow?", "WFH_REQUEST"),
             ("What is the process to get my travel expense reimbursed?", "REIMBURSEMENT_REQUEST"),
             ("Please report a broken air conditioner in the office", "FACILITIES_REQUEST"),
-            ("I need IT help with my laptop", "IT_SERVICE_REQUEST"),
+            ("I need technical support for my laptop", "IT_SERVICE_REQUEST"),
             ("I need to report a phishing incident", "SECURITY_INCIDENT"),
         ]
         for text, intent in cases:
