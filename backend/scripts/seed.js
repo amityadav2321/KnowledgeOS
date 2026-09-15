@@ -9,7 +9,7 @@ const accounts = [
   ['Abhijit Bamdale', 'abhijit.bamdale@knowledgeos.demo', 'employee123', 'Employee', 'IT'],
   ['Meera Manager', 'manager@knowledgeos.demo', 'manager123', 'Reporting Manager', 'IT'],
   ['Priya Admin', 'admin@knowledgeos.demo', 'admin123', 'System Administrator', 'IT'],
-  ['Rohan HR', 'hr@knowledgeos.demo', 'hr123', 'HR Administrator', 'HR'],
+  ['Rohan HR', 'hr@knowledgeos.demo', 'hrrole123', 'HR Administrator', 'HR'],
   ['Neha IT Processor', 'it.processor@knowledgeos.demo', 'itprocessor123', 'Department Processor', 'IT'],
   ['Vikram Security Head', 'security.head@knowledgeos.demo', 'securityhead123', 'Department Head', 'INFORMATION_SECURITY'],
   ['Sameer Security Processor', 'security.processor@knowledgeos.demo', 'securityprocessor123', 'Department Processor', 'INFORMATION_SECURITY'],
