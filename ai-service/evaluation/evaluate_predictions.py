@@ -1,14 +1,7 @@
 """Evaluate exported KnowledgeOS predictions against labeled JSONL data.
 
-The script is intentionally dependency-free so research runs can be reproduced
-without adding a separate ML evaluation package.
-
-Input: one JSON object per line. Supported fields:
-  expected_intent, predicted_intent
-  expected_department, predicted_department
-  expected_action, predicted_action
-  expected_workflow, predicted_workflow
-  relevant_document_ids, retrieved_document_ids
+The script is dependency-free so research runs can be reproduced without adding
+an evaluation package.
 """
 
 from __future__ import annotations
@@ -19,9 +12,7 @@ from pathlib import Path
 from typing import Iterable
 
 
-def f1_score(tp: int, fp: int, fn: int) -> float:
-    precision = tp / (tp + fp) if tp + fp else 0.0
-    recall = tp / (tp + fn) if tp + fn else 0.0
+def f1_from_precision_recall(precision: float, recall: float) -> float:
     return 2 * precision * recall / (precision + recall) if precision + recall else 0.0
 
 
@@ -37,7 +28,7 @@ def classification_metrics(rows: list[dict], expected_key: str, predicted_key: s
         fn = sum(row.get(expected_key) == label and row.get(predicted_key) != label for row in rows)
         precision = tp / (tp + fp) if tp + fp else 0.0
         recall = tp / (tp + fn) if tp + fn else 0.0
-        f1 = f1_score(tp, fp, fn)
+        f1 = f1_from_precision_recall(precision, recall)
         per_label[str(label)] = {"precision": precision, "recall": recall, "f1": f1, "support": tp + fn}
         macro_precision += precision
         macro_recall += recall
@@ -64,7 +55,7 @@ def retrieval_metrics(rows: Iterable[dict], k: int) -> dict:
         if not gold:
             continue
         hits = [doc_id for doc_id in retrieved if doc_id in gold]
-        precision = len(hits) / k if k else 0.0
+        precision = len(hits) / len(retrieved) if retrieved else 0.0
         recall = len(set(hits)) / len(gold)
         precisions.append(precision)
         recalls.append(recall)
@@ -77,7 +68,7 @@ def retrieval_metrics(rows: Iterable[dict], k: int) -> dict:
         "queries": len(precisions),
         "precision_at_k": precision,
         "recall_at_k": recall,
-        "f1_at_k": f1_score(precision, recall, 1 - recall),
+        "f1_at_k": f1_from_precision_recall(precision, recall),
         "mrr": sum(reciprocal_ranks) / len(reciprocal_ranks) if reciprocal_ranks else 0.0,
     }
 
