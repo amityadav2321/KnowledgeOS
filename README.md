@@ -19,6 +19,14 @@ This makes the platform suitable for demonstrating an explainable and auditable 
 
 ---
 
+## 👥 Team Members
+
+- Amit Yadav
+- Akshay Aute
+- Abhijit Bamdale
+
+___
+
 ## Table of Contents
 
 - [Project Overview](#project-overview)
