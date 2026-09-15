@@ -11,7 +11,7 @@ from app.services.rag.local_generator import generate_local_answer
 from app.services.rag.query_optimizer import optimize_query
 
 app = FastAPI(title="KnowledgeOS AI Service", version="1.0.0", description="Knowledge-grounded request intelligence and local RAG service for KnowledgeOS.")
-app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?$", allow_methods=["*"], allow_headers=["*"], allow_credentials=False)
+app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\\.0\\.0\\.1)(:\\d+)?$", allow_methods=["*"], allow_headers=["*"], allow_credentials=False)
 app.include_router(intelligence_router)
 app.include_router(knowledge_router)
 app.include_router(document_file_router)
@@ -28,9 +28,22 @@ def root():
 def health():
     return {"status": "ok", "service": "ai-service"}
 
+def confidence_from_score(score, has_source):
+    """Calibrate UI confidence from the hybrid retrieval score instead of treating every match as high confidence."""
+    if not has_source:
+        return "No relevant match"
+    value = float(score or 0)
+    if value >= 0.45:
+        return "High"
+    if value >= 0.28:
+        return "Medium"
+    return "Low"
+
 @app.post("/search")
 def search(payload: SearchRequest):
     question = payload.question.strip()
+    if not question:
+        return {"answer": "Please enter a question.", "source": None, "file": None, "sources": [], "score": 0, "confidence": "No relevant match", "action_required": False, "out_of_scope": False}
     if not is_in_scope_question(question):
         intent = infer_intent(question)
         action_kind = classify_action_intent(question)
@@ -49,4 +62,5 @@ def search(payload: SearchRequest):
         label = label_map.get(intent, intent.replace("_", " ").title())
         recommendation = {"id": intent, "label": f"Start {label}", "department": DEPARTMENT_BY_INTENT.get(intent), "action_kind": action_kind, "reason": f"Detected explicit {label.lower()} language in the original request."}
 
-    return {"answer": result.get("answer", ""), "source": best.get("title"), "file": best.get("source_file") or best.get("file"), "department": best.get("department"), "document_id": best.get("document_id"), "version": best.get("version"), "status": best.get("status"), "effective_date": best.get("effective_date"), "review_date": best.get("review_date"), "related": [item.get("title") for item in sources[1:] if item.get("title")], "score": best.get("score", 0), "confidence": "High" if float(best.get("score", 0) or 0) >= 0.30 else ("Best available match" if best else "No relevant match"), "sources": sources, "action_required": action_required, "action_kind": action_kind, "intent": intent, "recommended_workflow": recommendation, "retrieval_query": retrieval_query, "retrieval_optimized": retrieval_query.lower() != question.lower(), "out_of_scope": False}
+    score = float(best.get("score", 0) or 0)
+    return {"answer": result.get("answer", ""), "source": best.get("title"), "file": best.get("source_file") or best.get("file"), "department": best.get("department"), "document_id": best.get("document_id"), "version": best.get("version"), "status": best.get("status"), "effective_date": best.get("effective_date"), "review_date": best.get("review_date"), "related": [item.get("title") for item in sources[1:] if item.get("title")], "score": score, "confidence": confidence_from_score(score, bool(best)), "sources": sources, "action_required": action_required, "action_kind": action_kind, "intent": intent, "recommended_workflow": recommendation, "retrieval_query": retrieval_query, "retrieval_optimized": retrieval_query.lower() != question.lower(), "out_of_scope": False}
