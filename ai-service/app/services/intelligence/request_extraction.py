@@ -1,23 +1,54 @@
 import re
 
+
+# Deterministic intent patterns are deliberately conservative. The LLM may
+# understand a request, but this layer supplies explicit lexical guardrails.
 INTENT_PATTERNS = {
     "LEAVE_REQUEST": [
         r"\b(?:apply|request|take|need|want)\b.*\b(?:leave|vacation|holiday)\b",
         r"\b(?:leave|vacation|holiday)\b.*\b(?:apply|request|need|want)\b",
     ],
-    "WFH_REQUEST": [r"\b(?:work from home|wfh|remote work)\b", r"\b(?:request|apply|need|want)\b.*\b(?:work from home|wfh|remote work)\b"],
-    "REIMBURSEMENT_REQUEST": [r"\b(?:reimburse|reimbursement|expense claim|claim.*expense|claim.*reimburse)\b", r"\b(?:request|apply|submit|need|want)\b.*\b(?:reimbursement|expense claim)\b"],
-    "PURCHASE_REQUEST": [r"\b(?:purchase|buy|procure|order)\b", r"\b(?:want|need|would like|get|request|apply for)\b.*\b(?:laptop|computer|monitor|phone|device|equipment|printer|desktop|tablet)\b", r"\b(?:request|apply for)\b.*\b(?:purchase|procurement)\b"],
-    "ACCESS_REQUEST": [r"\b(?:access|permission|authorize|grant access)\b", r"\b(?:request|need|want|apply for)\b.*\b(?:access|permission)\b"],
-    "SECURITY_INCIDENT": [r"\b(?:security incident|phishing|malware|ransomware|data breach|suspicious activity|account compromised|compromised my account|someone .*access(?:ing)? .*account|hack(?:ed|ing)?)\b", r"\b(?:report|raise|submit)\b.*\b(?:phishing|security incident|breach|malware|ransomware|suspicious activity)\b"],
-    "FACILITIES_REQUEST": [r"\b(?:facilities|facility|maintenance|repair|broken|hazard|cable|air conditioner|ac)\b", r"\b(?:request|raise|report|need|want)\b.*\b(?:maintenance|repair|facility|facilities|hazard)\b"],
-    "IT_SERVICE_REQUEST": [r"\b(?:it support|service desk|technical support|computer not working|laptop not working)\b", r"\b(?:request|raise|report|need)\b.*\b(?:it support|technical support|service desk)\b"],
+    "WFH_REQUEST": [
+        r"\b(?:work from home|wfh|remote work)\b",
+        r"\b(?:request|apply|need|want)\b.*\b(?:work from home|wfh|remote work)\b",
+    ],
+    "REIMBURSEMENT_REQUEST": [
+        r"\b(?:reimburse\w*|reimbursement|expense claim|claim.*expense|claim.*reimburse\w*)\b",
+        r"\b(?:request|apply|submit|need|want|get)\b.*\b(?:reimbursement|expense claim|expense.*reimburse\w*)\b",
+    ],
+    # IT support is checked before generic device-purchase language so that
+    # "technical support for my laptop" cannot become a purchase request.
+    "IT_SERVICE_REQUEST": [
+        r"\b(?:it support|service desk|technical support|computer not working|laptop not working)\b",
+        r"\b(?:request|raise|report|need)\b.*\b(?:it support|technical support|service desk)\b",
+    ],
+    "PURCHASE_REQUEST": [
+        r"\b(?:purchase|buy|procure|order)\b",
+        r"\b(?:want|need|would like|get|request|apply for)\b.*\b(?:laptop|computer|monitor|phone|device|equipment|printer|desktop|tablet)\b",
+        r"\b(?:request|apply for)\b.*\b(?:purchase|procurement)\b",
+    ],
+    "ACCESS_REQUEST": [
+        r"\b(?:access|permission|authorize|grant access)\b",
+        r"\b(?:request|need|want|apply for)\b.*\b(?:access|permission)\b",
+    ],
+    "SECURITY_INCIDENT": [
+        r"\b(?:security incident|phishing|malware|ransomware|data breach|suspicious activity|account compromised|compromised my account|someone .*access(?:ing)? .*account|hack(?:ed|ing)?)\b",
+        r"\b(?:report|raise|submit)\b.*\b(?:phishing|security incident|breach|malware|ransomware|suspicious activity)\b",
+    ],
+    "FACILITIES_REQUEST": [
+        r"\b(?:facilities|facility|maintenance|repair|broken|hazard|cable|air conditioner|ac)\b",
+        r"\b(?:request|raise|report|need|want)\b.*\b(?:maintenance|repair|facility|facilities|hazard)\b",
+    ],
 }
 
 DEPARTMENT_BY_INTENT = {
-    "LEAVE_REQUEST": "HR", "WFH_REQUEST": "HR", "IT_SERVICE_REQUEST": "IT",
-    "ACCESS_REQUEST": "IT", "REIMBURSEMENT_REQUEST": "FINANCE_PROCUREMENT",
-    "PURCHASE_REQUEST": "FINANCE_PROCUREMENT", "SECURITY_INCIDENT": "INFORMATION_SECURITY",
+    "LEAVE_REQUEST": "HR",
+    "WFH_REQUEST": "HR",
+    "IT_SERVICE_REQUEST": "IT",
+    "ACCESS_REQUEST": "IT",
+    "REIMBURSEMENT_REQUEST": "FINANCE_PROCUREMENT",
+    "PURCHASE_REQUEST": "FINANCE_PROCUREMENT",
+    "SECURITY_INCIDENT": "INFORMATION_SECURITY",
     "FACILITIES_REQUEST": "ADMINISTRATION_FACILITIES",
 }
 
@@ -29,37 +60,27 @@ QUESTION_STARTS = (
 
 ACTION_QUESTION_PATTERNS = (
     r"^how\s+(?:do|can)\s+i\s+(?:request|apply|submit|raise|report|claim|buy|purchase|order|get|access|take)\b",
+    r"^how\s+(?:do|can)\s+i\s+(?:work\s+from\s+home|wfh|remote\s+work)\b",
     r"^what\s+(?:do\s+i|are\s+the\s+steps)\s+(?:to|for)\s+(?:request|apply|submit|raise|report|claim|buy|purchase|order|get|access)\b",
+    r"^what\s+is\s+the\s+process\s+to\s+.*\b(?:reimburse\w*|expense\s+claim)\b",
 )
 
 ACTION_PREFIXES = (
-    "i want to ", "i need to ", "i need ", "i would like to ", "please approve ",
-    "please process ", "apply for ", "request ", "report ", "purchase ", "buy ",
-    "submit ", "claim ", "raise ",
+    "i want to ", "i need to ", "i need ", "i would like to ",
+    "please approve ", "please process ", "please report ", "please submit ",
+    "please raise ", "please request ", "apply for ", "request ", "report ",
+    "purchase ", "buy ", "submit ", "claim ", "raise ",
 )
 
 
 def looks_like_knowledge_question(text):
-    """Return True for informational questions, but not questions asking to start an action."""
+    """Return True for informational questions, not questions starting an action."""
     value = str(text or "").strip().lower()
     if not value:
         return False
     if any(re.match(pattern, value) for pattern in ACTION_QUESTION_PATTERNS):
         return False
     return value.startswith(QUESTION_STARTS) and not value.startswith(ACTION_PREFIXES)
-
-
-def classify_action_intent(text):
-    """Deterministic UX classification; workflow authority remains in Node."""
-    value = str(text or "").strip().lower()
-    intent = infer_intent(value)
-    if not intent:
-        return "KNOWLEDGE_ONLY"
-    if any(re.match(pattern, value) for pattern in ACTION_QUESTION_PATTERNS):
-        return "ACTION_HOW_TO"
-    if value.startswith(ACTION_PREFIXES) or re.match(r"^(apply|request|buy|purchase|claim|report|raise)\b", value):
-        return "ACTION_REQUEST"
-    return "KNOWLEDGE_ONLY"
 
 
 def infer_intent(text):
@@ -70,8 +91,26 @@ def infer_intent(text):
     return None
 
 
+def classify_action_intent(text):
+    """Deterministic UX classification; workflow authority remains in Node."""
+    value = str(text or "").strip().lower()
+    intent = infer_intent(value)
+    if not intent:
+        return "KNOWLEDGE_ONLY"
+    if any(re.match(pattern, value) for pattern in ACTION_QUESTION_PATTERNS):
+        return "ACTION_HOW_TO"
+    if value.startswith(ACTION_PREFIXES) or re.match(
+        r"^(apply|request|buy|purchase|claim|report|raise|submit)\b", value
+    ):
+        return "ACTION_REQUEST"
+    return "KNOWLEDGE_ONLY"
+
+
 def extract_amount(text):
-    for pattern in (r"(?:₹|rs\.?|inr)\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]+)?)", r"([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]+)?)\s*(?:₹|rs\.?|inr)"):
+    for pattern in (
+        r"(?:₹|rs\.?|inr)\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]+)?)",
+        r"([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]+)?)\s*(?:₹|rs\.?|inr)",
+    ):
         match = re.search(pattern, str(text or ""), re.IGNORECASE)
         if match:
             return float(match.group(1).replace(",", ""))
@@ -104,7 +143,11 @@ def extract_device_type(text):
 
 
 def extract_resource(text):
-    match = re.search(r"\b(?:access to|access|permission for|permission to)\s+(?:the\s+)?(.+?)(?:[.!?]|$)", str(text or ""), re.IGNORECASE)
+    match = re.search(
+        r"\b(?:access to|access|permission for|permission to)\s+(?:the\s+)?(.+?)(?:[.!?]|$)",
+        str(text or ""),
+        re.IGNORECASE,
+    )
     return match.group(1).strip() if match else None
 
 
