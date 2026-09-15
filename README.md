@@ -19,7 +19,7 @@ This makes the platform suitable for demonstrating an explainable and auditable 
 
 ---
 
-## 👥 Team Members:
+## 👥 Team Members
 
 - Amit Yadav
 - Akshay Aute
