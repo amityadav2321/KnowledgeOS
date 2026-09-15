@@ -9,7 +9,7 @@ export default function KnowledgeOSLogo({ compact = false, className = "" }) {
               <stop offset="100%" stopColor="var(--kos-logo-accent, #39e6c0)" />
             </linearGradient>
           </defs>
-          <circle cx="32" cy="32" r="29" fill="var(--kos-logo-bg, #0a111d)" stroke="url(#kos-logo-gradient)" strokeWidth="2" />
+          <circle cx="32" cy="32" r="29" fill="var(--kos-logo-bg, #123f3b)" stroke="url(#kos-logo-gradient)" strokeWidth="2" />
           <circle cx="32" cy="32" r="23" fill="none" stroke="currentColor" strokeOpacity=".22" />
           <path d="M19 23c4-5 10-7 14-4v23c-4-3-9-2-14 2V23Z" fill="none" stroke="url(#kos-logo-gradient)" strokeWidth="2.6" strokeLinejoin="round" />
           <path d="M45 23c-4-5-10-7-14-4v23c4-3 9-2 14 2V23Z" fill="none" stroke="url(#kos-logo-gradient)" strokeWidth="2.6" strokeLinejoin="round" />
@@ -21,7 +21,7 @@ export default function KnowledgeOSLogo({ compact = false, className = "" }) {
           <path d="M26 31c2-3 5-4 8-2" fill="none" stroke="var(--kos-logo-accent, #39e6c0)" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </span>
-      {!compact && <span className="text-xl font-extrabold tracking-tight text-slate-100">KnowledgeOS</span>}
+      {!compact && <span className="text-xl font-extrabold tracking-tight text-slate-900">KnowledgeOS</span>}
     </div>
   );
 }
