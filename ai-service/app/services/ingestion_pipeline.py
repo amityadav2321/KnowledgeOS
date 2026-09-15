@@ -15,6 +15,11 @@ FOLDER_DEPARTMENTS = {
 }
 
 
+def filename_title(pdf_path: Path) -> str:
+    """Return a readable title when the PDF has no embedded title metadata."""
+    return pdf_path.stem.replace("_", " ").replace("-", " ").strip() or pdf_path.name
+
+
 def ingest_document(pdf_path: str | Path) -> dict[str, Any]:
     pdf_path = Path(pdf_path)
     raw_text = extract_text_from_pdf(pdf_path)
@@ -26,6 +31,15 @@ def ingest_document(pdf_path: str | Path) -> dict[str, Any]:
     folder_department = FOLDER_DEPARTMENTS.get(pdf_path.parent.name.upper())
     if folder_department:
         metadata["department"] = folder_department
+
+    # Uploaded PDFs are not required to contain KnowledgeOS metadata. Keep the
+    # actual uploaded filename as the visible identity instead of rendering an
+    # empty card when title/document-id/version fields are absent.
+    metadata["title"] = metadata.get("title") or filename_title(pdf_path)
+    metadata["document_id"] = metadata.get("document_id") or pdf_path.stem
+    metadata["version"] = metadata.get("version") or "1.0"
+    metadata["status"] = metadata.get("status") or "Active"
+    metadata["document_type"] = metadata.get("document_type") or "General"
 
     cleaned_text = clean_text(raw_text)
     text_chunks = split_into_chunks(cleaned_text)
