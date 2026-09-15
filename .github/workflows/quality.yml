@@ -74,3 +74,5 @@ jobs:
         run: python -m unittest tests/test_request_extraction.py
       - name: Run governance tests
         run: python -m unittest tests/test_governance.py
+      - name: Run retrieval quality tests
+        run: python -m unittest tests/test_retrieval_quality.py
