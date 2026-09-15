@@ -1,7 +1,7 @@
 @import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 
-:root { --kos-bg:#f4f8f7; --kos-surface:#fff; --kos-border:rgba(15,59,58,.10); --kos-text:#102322; --kos-muted:#6b7d7c; --kos-teal:#079e88; --kos-teal-strong:#057d70; --kos-cyan:#32b7d8; }
+:root { --kos-bg:#f4f8f7; --kos-surface:#fff; --kos-border:rgba(15,59,58,.10); --kos-text:#102322; --kos-muted:#6b7d7c; --kos-teal:#079e88; --kos-teal-strong:#057d70; --kos-cyan:#32b7d8; --kos-ink:#123f3b; --kos-ink-soft:#1b514b; }
 html { scroll-behavior:smooth; }
 body { margin:0; min-width:320px; color:var(--kos-text); font-family:"Manrope",Arial,sans-serif; background:radial-gradient(circle at 5% -8%,rgba(53,230,189,.13),transparent 24rem),radial-gradient(circle at 96% 2%,rgba(50,183,216,.09),transparent 25rem),linear-gradient(180deg,#f8fbfa 0%,var(--kos-bg) 100%); -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }
 button,a,input,textarea,select { -webkit-tap-highlight-color:transparent; }
@@ -22,10 +22,17 @@ button,a { transition:color 180ms ease,background-color 180ms ease,border-color 
 .kos-secondary-button { display:inline-flex; align-items:center; gap:.5rem; border:1px solid rgba(15,59,58,.12); border-radius:13px; padding:.72rem 1rem; background:#fff; color:#365654; font-size:.78rem; font-weight:900; } .kos-secondary-button:hover { background:#f2f9f7; color:#057d70; }
 .kos-select { appearance:none; border:1px solid rgba(15,59,58,.13); border-radius:13px; padding:.72rem 2.4rem .72rem .85rem; background:#fff; color:#183c39; font-size:.78rem; font-weight:800; outline:none; box-shadow:0 8px 24px rgba(24,65,61,.05); }
 .kos-select:focus { border-color:rgba(7,158,136,.38); box-shadow:0 0 0 3px rgba(7,158,136,.08); } .kos-select option { background:#fff; color:#183c39; }
+.kos-number-badge { display:flex; height:2.5rem; width:2.5rem; align-items:center; justify-content:center; border-radius:.75rem; background:linear-gradient(135deg,var(--kos-ink),var(--kos-ink-soft)); color:#fff; box-shadow:0 8px 18px rgba(18,63,59,.12); }
+/* Theme compatibility: legacy Tailwind surfaces now use the same KnowledgeOS light palette. */
 .bg-slate-50 { background-color:#f6faf9 !important; } .bg-white { background-color:rgba(255,255,255,.92) !important; } .bg-slate-100 { background-color:#eef5f3 !important; } .bg-slate-200 { background-color:#e5efed !important; }
+.bg-slate-900 { background-color:var(--kos-ink) !important; } .bg-slate-800 { background-color:var(--kos-ink-soft) !important; } .hover\:bg-slate-900:hover { background-color:var(--kos-ink) !important; } .hover\:bg-slate-800:hover { background-color:var(--kos-ink-soft) !important; }
 .text-slate-950,.text-slate-900,.text-slate-800 { color:#102322 !important; } .text-slate-700,.text-slate-600 { color:#476360 !important; } .text-slate-500,.text-slate-400 { color:#718581 !important; }
 .border-slate-200,.border-slate-100,.border-slate-300 { border-color:var(--kos-border) !important; } .bg-emerald-50 { background-color:rgba(7,158,136,.07) !important; } .bg-emerald-100 { background-color:rgba(7,158,136,.11) !important; } .text-emerald-700,.text-emerald-600,.text-teal-700 { color:#087f73 !important; } .border-emerald-200,.border-teal-100 { border-color:rgba(7,158,136,.18) !important; }
 .text-blue-700,.text-violet-700,.text-indigo-700 { color:#17799c !important; } .bg-blue-100,.bg-violet-100,.bg-indigo-100 { background-color:rgba(50,183,216,.08) !important; } .shadow-sm { box-shadow:0 12px 35px rgba(24,65,61,.07) !important; }
 .kos-reveal { animation:kos-reveal .55s ease both; } .kos-float { animation:kos-float 5s ease-in-out infinite; }
+.kos-table-wrap { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.kos-nowrap { white-space:nowrap; }
 @keyframes kos-reveal { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} } @keyframes kos-float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-5px)} }
+@media (max-width: 767px) { .kos-page-heading { margin-bottom:1.5rem; } .kos-page-heading h1 { font-size:clamp(1.7rem,8vw,2.35rem); } .kos-page-heading p { font-size:.82rem; line-height:1.65; } .kos-surface { box-shadow:0 10px 28px rgba(24,65,61,.06); } }
+@media (max-width: 639px) { .kos-primary-button,.kos-secondary-button { min-height:44px; justify-content:center; } .kos-icon-button { height:40px; width:40px; } }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; } }
