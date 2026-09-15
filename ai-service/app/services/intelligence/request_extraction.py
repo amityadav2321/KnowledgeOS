@@ -1,14 +1,39 @@
 import re
 
 INTENT_PATTERNS = {
-    "LEAVE_REQUEST": [r"\b(?:apply|request|take|need|want)\b.*\b(?:leave|vacation|holiday)\b", r"\b(?:leave|vacation)\b.*\b(?:apply|request|need|want)\b"],
-    "WFH_REQUEST": [r"\b(?:work from home|wfh|remote work)\b"],
-    "REIMBURSEMENT_REQUEST": [r"\b(?:reimburse|reimbursement|expense claim|claim.*expense|claim.*reimburse)\b"],
-    "PURCHASE_REQUEST": [r"\b(?:purchase|buy|procure|order)\b", r"\b(?:want|need)\b.*\b(?:laptop|computer|monitor|phone|device|equipment)\b"],
-    "ACCESS_REQUEST": [r"\b(?:access|permission|authorize|grant access)\b"],
-    "SECURITY_INCIDENT": [r"\b(?:security incident|phishing|malware|ransomware|data breach|suspicious activity|account compromised|compromised my account|someone .*access(?:ing)? .*account|hack(?:ed|ing)?)\b"],
-    "FACILITIES_REQUEST": [r"\b(?:facilities|facility|maintenance|repair|broken|hazard|cable|air conditioner|ac)\b"],
-    "IT_SERVICE_REQUEST": [r"\b(?:it support|service desk|technical support|computer not working|laptop not working)\b"],
+    "LEAVE_REQUEST": [
+        r"\b(?:apply|request|take|need|want)\b.*\b(?:leave|vacation|holiday)\b",
+        r"\b(?:leave|vacation|holiday)\b.*\b(?:apply|request|need|want)\b",
+    ],
+    "WFH_REQUEST": [
+        r"\b(?:work from home|wfh|remote work)\b",
+        r"\b(?:request|apply|need|want)\b.*\b(?:work from home|wfh|remote work)\b",
+    ],
+    "REIMBURSEMENT_REQUEST": [
+        r"\b(?:reimburse|reimbursement|expense claim|claim.*expense|claim.*reimburse)\b",
+        r"\b(?:request|apply|submit|need|want)\b.*\b(?:reimbursement|expense claim)\b",
+    ],
+    "PURCHASE_REQUEST": [
+        r"\b(?:purchase|buy|procure|order)\b",
+        r"\b(?:want|need|would like|get|request|apply for)\b.*\b(?:laptop|computer|monitor|phone|device|equipment|printer|desktop|tablet)\b",
+        r"\b(?:request|apply for)\b.*\b(?:purchase|procurement)\b",
+    ],
+    "ACCESS_REQUEST": [
+        r"\b(?:access|permission|authorize|grant access)\b",
+        r"\b(?:request|need|want|apply for)\b.*\b(?:access|permission)\b",
+    ],
+    "SECURITY_INCIDENT": [
+        r"\b(?:security incident|phishing|malware|ransomware|data breach|suspicious activity|account compromised|compromised my account|someone .*access(?:ing)? .*account|hack(?:ed|ing)?)\b",
+        r"\b(?:report|raise|submit)\b.*\b(?:phishing|security incident|breach|malware|ransomware|suspicious activity)\b",
+    ],
+    "FACILITIES_REQUEST": [
+        r"\b(?:facilities|facility|maintenance|repair|broken|hazard|cable|air conditioner|ac)\b",
+        r"\b(?:request|raise|report|need|want)\b.*\b(?:maintenance|repair|facility|facilities|hazard)\b",
+    ],
+    "IT_SERVICE_REQUEST": [
+        r"\b(?:it support|service desk|technical support|computer not working|laptop not working)\b",
+        r"\b(?:request|raise|report|need)\b.*\b(?:it support|technical support|service desk)\b",
+    ],
 }
 
 DEPARTMENT_BY_INTENT = {
@@ -39,17 +64,23 @@ def looks_like_knowledge_question(text):
 def classify_action_intent(text):
     """Deterministic UX classification; workflow authority remains in Node."""
     value = str(text or "").strip().lower()
-    if not infer_intent(value):
+    intent = infer_intent(value)
+    if not intent:
         return "KNOWLEDGE_ONLY"
-    if re.match(r"^(how (do|can) i|what (do i|are the steps)).*\b(apply|request|purchase|buy|claim|report|access)\b", value):
+
+    # If a natural-language question explicitly asks how to perform a
+    # recognized organizational action, recommend the corresponding workflow.
+    if re.match(r"^(how (do|can) i|what (do i|are the steps)).+", value):
         return "ACTION_HOW_TO"
+
     if re.match(r"^(i (want|need|would like)|please |apply|request|buy|purchase|claim|report|raise)\b", value):
         return "ACTION_REQUEST"
+
     return "KNOWLEDGE_ONLY"
 
 
 def infer_intent(text):
-    text = text.lower().strip()
+    text = str(text or "").lower().strip()
     for intent, patterns in INTENT_PATTERNS.items():
         if any(re.search(pattern, text) for pattern in patterns):
             return intent
@@ -70,7 +101,7 @@ def extract_amount(text):
 
 def extract_item(text):
     patterns = [
-        r"\b(?:purchase|buy|procure|order|get)\s+(?:a|an|the)?\s*([a-z][a-z0-9-]*(?:\s+[a-z][a-z0-9-]*){0,3}?)(?=\s+(?:for|with|from|under|at|worth|costing)\b|\s*[₹]|\s+(?:rs\.?|inr)\b|[,.!?]|$)",
+        r"\b(?:purchase|buy|procure|order|get|request)\s+(?:a|an|the)?\s*([a-z][a-z0-9-]*(?:\s+[a-z][a-z0-9-]*){0,3}?)(?=\s+(?:for|with|from|under|at|worth|costing)\b|\s*[₹]|\s+(?:rs\.?|inr)\b|[,.!?]|$)",
         r"\b(?:for|of)\s+(?:a|an|the)?\s*(laptop|computer|desktop|monitor|mobile|phone|tablet|printer|equipment)\b",
     ]
     stop = {"for", "with", "from", "under", "at", "costing", "worth"}
