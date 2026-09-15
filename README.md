@@ -1,148 +1,209 @@
 # KnowledgeOS
 
-## AI-Powered Enterprise Knowledge, RAG & Dynamic Workflow Automation Platform
+## AI-Assisted Enterprise Knowledge Intelligence & Dynamic Workflow Automation Platform
 
-KnowledgeOS is an AI-powered enterprise knowledge and workflow automation platform designed to help organizations manage employee requests using **enterprise knowledge, Retrieval-Augmented Generation (RAG), semantic search, local LLM intelligence, deterministic policy rules, dynamic workflow routing, approvals, processing, tracking, and audit trails**.
+KnowledgeOS is an enterprise-focused platform that connects **organizational knowledge, semantic search, Retrieval-Augmented Generation (RAG), local LLM intelligence, deterministic policy evaluation, dynamic workflow routing, approvals, processing, tracking, and audit trails** in one system.
 
-The main idea is simple:
+The core idea is simple:
 
-> An employee should be able to describe what they need in normal language, while KnowledgeOS uses organizational knowledge and predefined business policies to determine what the request means, where it should go, who needs to approve it, what evidence supports the decision, and how the request should be tracked until completion.
+> An employee describes what they need in natural language. KnowledgeOS uses enterprise knowledge to understand and ground the request, extracts structured information with AI, and then lets the backend apply deterministic organizational policies to decide the actual workflow.
 
-KnowledgeOS is intentionally designed so that the **LLM understands the request, but the backend controls the actual enterprise decision and workflow**. This makes the system more predictable, explainable, secure, and auditable than allowing an LLM to independently decide organizational processes.
+KnowledgeOS is deliberately designed around a clear separation of responsibilities:
+
+- **AI understands** the request.
+- **RAG retrieves** relevant organizational knowledge and evidence.
+- **The backend decides and executes** the business workflow according to configured policies.
+- **The database records** requests, decisions, workflow state, and audit history.
+
+This makes the platform suitable for demonstrating an explainable and auditable approach to AI-assisted enterprise automation.
 
 ---
 
 ## Table of Contents
 
-- [Why We Built KnowledgeOS](#why-we-built-knowledgeos)
+- [Project Overview](#project-overview)
+- [Why KnowledgeOS Was Built](#why-knowledgeos-was-built)
 - [Problem Statement](#problem-statement)
-- [Our Solution](#our-solution)
+- [Solution](#solution)
 - [Purpose](#purpose)
 - [Key Benefits](#key-benefits)
-- [How KnowledgeOS Works](#how-knowledgeos-works)
+- [Core Features](#core-features)
+- [How the System Works](#how-the-system-works)
 - [Overall Architecture](#overall-architecture)
-- [Core Components](#core-components)
-- [RAG Architecture](#rag-architecture)
+- [Architecture Components](#architecture-components)
+- [RAG Pipeline](#rag-pipeline)
 - [Dynamic Workflow Automation](#dynamic-workflow-automation)
-- [Important Design Principle](#important-design-principle)
-- [Departments](#supported-departments)
-- [Roles](#supported-roles)
-- [Supported Workflows](#supported-workflows)
-- [Example End-to-End Flow](#example-end-to-end-flow)
+- [AI vs Backend Responsibilities](#ai-vs-backend-responsibilities)
+- [Enterprise Departments](#enterprise-departments)
+- [Roles and Access](#roles-and-access)
+- [Supported Request Types](#supported-request-types)
+- [End-to-End Example](#end-to-end-example)
 - [Technology Stack](#technology-stack)
-- [Project Structure](#project-structure)
+- [Repository Structure](#repository-structure)
 - [Prerequisites](#prerequisites)
 - [Clone the Repository](#clone-the-repository)
 - [Environment Configuration](#environment-configuration)
-- [Installation](#installation)
-- [Ollama Setup](#ollama-setup)
+- [Install Dependencies](#install-dependencies)
 - [MongoDB Setup](#mongodb-setup)
-- [Run the Project](#run-the-project)
-- [Verify the Services](#verify-the-services)
+- [Ollama and Local LLM Setup](#ollama-and-local-llm-setup)
+- [Run KnowledgeOS](#run-knowledgeos)
+- [Verify Services](#verify-services)
 - [Seed Demo Users](#seed-demo-users)
-- [How to Use the Application](#how-to-use-the-application)
+- [Demo Accounts](#demo-accounts)
+- [Knowledge Base and Documents](#knowledge-base-and-documents)
+- [Using the Application](#using-the-application)
 - [API Overview](#api-overview)
-- [Knowledge Management](#knowledge-management)
-- [Workflow Engine](#workflow-engine)
-- [Security](#security)
 - [Testing](#testing)
+- [CI / Quality](#ci--quality)
+- [Security Design](#security-design)
 - [Research and Academic Purpose](#research-and-academic-purpose)
+- [Design Decisions](#design-decisions)
 - [Future Improvements](#future-improvements)
-- [Development Notes](#development-notes)
 - [Troubleshooting](#troubleshooting)
 - [Project Status](#project-status)
+- [Contributors](#contributors)
 - [License](#license)
 
 ---
 
-# Why We Built KnowledgeOS
+# Project Overview
 
-Organizations usually have a large amount of information distributed across HR policies, IT procedures, security policies, procurement rules, reimbursement policies, SOPs, internal documents, and other knowledge sources.
+KnowledgeOS is designed as an **AI-assisted enterprise knowledge and workflow platform**, rather than as a simple chatbot.
 
-Employees often have to:
+A traditional enterprise knowledge system may help an employee find a policy. A traditional workflow system may let an employee submit a structured request. KnowledgeOS connects these two ideas:
 
-1. Find the correct document.
-2. Read several pages of policy.
-3. Understand which department is responsible.
-4. Determine whether approval is required.
-5. Contact the correct person.
-6. Submit the request.
-7. Track the request manually.
-8. Follow up when the request is delayed.
+```text
+Enterprise Knowledge
+        +
+AI Request Understanding
+        +
+Semantic Retrieval / RAG
+        +
+Policy Evaluation
+        +
+Dynamic Workflow
+        +
+Approvals & Processing
+        +
+Tracking & Audit
+        ↓
+KnowledgeOS
+```
 
-This process can become slow and inconsistent as the organization grows.
+The platform is intended to demonstrate how local AI can assist enterprise processes while keeping important business decisions under deterministic backend control.
 
-KnowledgeOS was created to combine **enterprise knowledge retrieval and workflow automation** into one platform.
+---
 
-Instead of only answering questions from documents, KnowledgeOS connects knowledge understanding with actual business processes.
+# Why KnowledgeOS Was Built
+
+Organizations store important information across many sources, including:
+
+- HR policies
+- Leave and attendance rules
+- IT procedures
+- Access policies
+- Information-security procedures
+- Procurement rules
+- Reimbursement policies
+- Facilities procedures
+- Standard Operating Procedures (SOPs)
+- Internal knowledge documents
+
+Employees may need to search several documents before they can understand:
+
+1. What policy applies.
+2. Which department handles the request.
+3. Whether approval is required.
+4. Which person or role should act.
+5. What information must be provided.
+6. What happens after submission.
+7. How the request can be tracked.
+
+KnowledgeOS attempts to reduce this fragmentation by bringing knowledge understanding and workflow execution into a single application.
 
 ---
 
 # Problem Statement
 
-Traditional enterprise knowledge systems and simple chatbots often have a separation between:
+Many systems solve only one part of the enterprise process.
 
-- Knowledge search
-- Policy understanding
-- Employee requests
-- Department routing
-- Approval management
-- Workflow execution
-- Tracking
-- Audit history
+### Knowledge systems
 
-A chatbot may tell an employee what a policy says, but it does not necessarily execute the complete organizational process.
+They can provide document search and information retrieval, but may stop after answering the employee's question.
 
-A traditional workflow system can execute processes, but usually requires structured forms and predefined inputs.
+### Chatbots
+
+They can understand natural-language questions, but an LLM alone should not be trusted to independently determine sensitive organizational workflow decisions.
+
+### Traditional workflow systems
+
+They can execute predefined processes, but usually require employees to know the correct form, category, department, and structured inputs before starting.
+
+### The gap
+
+The missing connection is:
+
+```text
+Natural Language
+      ↓
+Knowledge Understanding
+      ↓
+Business Policy
+      ↓
+Actual Workflow
+```
 
 KnowledgeOS addresses this gap by combining:
 
-**Natural Language + RAG + Local LLM + Policy Engine + Dynamic Workflow + Auditability**
+**Natural Language + Local LLM + Semantic Search + RAG + Policy Engine + Dynamic Workflow + Auditability**
 
 ---
 
-# Our Solution
+# Solution
 
-KnowledgeOS allows an employee to submit a request using natural language.
-
-For example:
+An employee can describe a request naturally, for example:
 
 ```text
 I want to purchase a laptop for ₹80,000 for development work.
 ```
 
-The system can extract information such as:
+KnowledgeOS can use the AI layer to identify information such as:
 
 - Intent
 - Request type
-- Department
-- Priority
+- Relevant entities
 - Amount
-- Resource/entity information
-- Other relevant attributes
-- Supporting enterprise knowledge evidence
+- Purpose
+- Department
+- Action intent
+- Relevant enterprise knowledge
+- Supporting evidence
 
-The backend then uses deterministic policies to determine the workflow route.
+The backend then evaluates the extracted information against configured policies and generates the appropriate workflow.
 
-The result is a complete workflow containing:
+Conceptually:
 
 ```text
-Request
-   ↓
-Understanding
-   ↓
-Knowledge Retrieval
-   ↓
-Policy Evaluation
-   ↓
-Dynamic Routing
-   ↓
-Approval
-   ↓
-Processing
-   ↓
+Employee Request
+       ↓
+AI Request Intelligence
+       ↓
+Query Optimization
+       ↓
+Semantic Retrieval / RAG
+       ↓
+Relevant Knowledge + Evidence
+       ↓
+Structured Request Information
+       ↓
+Deterministic Policy Evaluation
+       ↓
+Dynamic Workflow Route
+       ↓
+Approval / Processing
+       ↓
 Completion
-   ↓
+       ↓
 Audit Trail
 ```
 
@@ -150,405 +211,545 @@ Audit Trail
 
 # Purpose
 
-The purpose of KnowledgeOS is to demonstrate how AI can be integrated into enterprise software without allowing AI to make uncontrolled business decisions.
-
-The platform focuses on five major areas:
+KnowledgeOS has five primary objectives.
 
 ### 1. Enterprise Knowledge Management
 
-Store and retrieve organizational documents and policies.
+Provide a structured way to store, process, index, search, and retrieve organizational documents and policies.
 
 ### 2. Semantic Search and RAG
 
-Retrieve relevant information based on meaning rather than only exact keywords.
+Find information based on semantic meaning rather than depending only on exact keyword matches.
 
-### 3. AI Request Understanding
+### 3. AI-Assisted Request Understanding
 
-Use a local LLM to understand natural-language employee requests and extract structured information.
+Use a local LLM to understand employee requests and convert natural language into structured information.
 
 ### 4. Dynamic Workflow Automation
 
-Use extracted information and deterministic enterprise policies to dynamically create the correct workflow route.
+Use AI-extracted information together with deterministic business policies to generate the appropriate workflow path.
 
 ### 5. Governance and Auditability
 
-Store evidence, decisions, workflow stages, and audit events so that important actions can be inspected later.
+Maintain evidence, decisions, workflow stages, status transitions, and audit events so that actions can be inspected later.
 
 ---
 
 # Key Benefits
 
-## For Employees
+## Employees
 
-- Submit requests using natural language.
-- Do not need to understand internal routing rules.
-- Get relevant policy information.
-- See why a workflow route was selected.
-- Track requests from submission to completion.
+- Submit requests in natural language.
+- Avoid needing to understand internal routing rules.
+- Search organizational knowledge semantically.
+- Receive knowledge-grounded answers.
+- See relevant supporting evidence.
+- Start recommended workflows for actionable requests.
+- Track request status and workflow progress.
 
-## For Managers
+## Managers
 
-- View requests requiring approval.
+- View requests that require approval.
+- Review request context and evidence.
 - Approve or reject requests.
-- See request context and supporting evidence.
-- Maintain a clear decision history.
+- Maintain a decision history.
 
-## For Departments
+## Department Processors
 
-- Receive requests routed to the appropriate department.
-- Reduce manual request classification.
+- Receive requests routed to their department.
 - Process requests through defined workflow stages.
+- Perform authorized actions.
 - Escalate requests when required.
 
-## For Administrators
+## Administrators
 
 - Manage enterprise knowledge.
 - Upload and reindex documents.
-- Maintain policy-driven workflows.
-- Control access through roles and permissions.
+- Manage organizational workflows and policies.
+- Control role-based access.
 - Inspect audit history.
 
-## For Research and Development
+## Research / Academic Use
 
-KnowledgeOS demonstrates the combination of:
+KnowledgeOS demonstrates the integration of:
 
 - Large Language Models
+- Local AI inference
 - Retrieval-Augmented Generation
+- Embeddings
 - Semantic Search
+- Query Optimization
+- Reranking
 - Enterprise Knowledge Management
 - Policy-Based Decision Systems
-- Workflow Automation
+- Dynamic Workflow Automation
 - Role-Based Access Control
-- Explainability through evidence
+- Evidence-based explainability
 - Auditability
 
 ---
 
-# How KnowledgeOS Works
+# Core Features
 
-At a high level:
+### Knowledge Intelligence
+
+- Enterprise document ingestion
+- PDF processing
+- Text cleaning
+- Chunking
+- Metadata extraction
+- Semantic embeddings
+- Vector-store based retrieval
+- Query optimization
+- Result reranking
+- Context construction
+- Knowledge-grounded responses
+- Source/evidence information
+- Domain/out-of-scope protection
+
+### AI Request Intelligence
+
+- Natural-language request analysis
+- Intent inference
+- Action-intent classification
+- Entity/request attribute extraction
+- Department inference
+- Structured request intelligence
+- Local LLM integration through Ollama
+
+### Dynamic Workflow
+
+- Request creation
+- Policy evaluation
+- Department routing
+- Approval stages
+- Processing stages
+- State transitions
+- Escalation
+- Completion
+- Workflow tracking
+
+### Enterprise Governance
+
+- JWT authentication
+- Password hashing
+- Role-based authorization
+- Department-aware access control
+- Audit trail
+- Evidence associated with decisions
+- Backend-controlled workflow execution
+
+---
+
+# How the System Works
+
+At a high level, KnowledgeOS follows this architecture:
 
 ```text
-Employee Natural Language Request
-                ↓
-        AI Request Intelligence
-                ↓
-       RAG / Semantic Retrieval
-                ↓
- Intent + Entities + Department + Priority + Evidence
-                ↓
-       Backend Policy Engine
-                ↓
-       Dynamic Workflow Route
-                ↓
-     Approvals / Processing
-                ↓
-      Tracking + Audit Trail
+┌───────────────────────────────┐
+│          Employee             │
+│   Natural Language Request    │
+└───────────────┬───────────────┘
+                │
+                ▼
+┌───────────────────────────────┐
+│        React Frontend         │
+│ Request Center / Dashboard    │
+└───────────────┬───────────────┘
+                │ REST API
+                ▼
+┌───────────────────────────────┐
+│      Node.js + Express        │
+│ Auth / Requests / Policies    │
+│ Workflow / Audit / MongoDB    │
+└───────────────┬───────────────┘
+                │
+                │ AI request analysis / RAG
+                ▼
+┌───────────────────────────────┐
+│        FastAPI AI Service     │
+│ Intelligence / RAG / Search   │
+└───────────────┬───────────────┘
+                │
+        ┌───────┴────────┐
+        ▼                ▼
+┌───────────────┐  ┌───────────────┐
+│ Sentence      │  │   Ollama      │
+│ Transformers  │  │ Local LLM     │
+│ Embeddings    │  │ llama3.2:3b   │
+└───────┬───────┘  └───────────────┘
+        │
+        ▼
+┌───────────────────────────────┐
+│ Knowledge / Vector Store      │
+│ Documents + Indexed Chunks    │
+└───────────────────────────────┘
 ```
-
-The most important concept is the separation between **AI understanding** and **business execution**.
-
-The AI can understand:
-
-> "I need a laptop worth ₹80,000 for development."
-
-But the AI does not decide:
-
-> "Send it to these three people because I think they should approve it."
-
-Instead, the backend applies configured enterprise policies.
 
 ---
 
 # Overall Architecture
 
 ```text
-                           KNOWLEDGEOS
+                             KNOWLEDGEOS
 
- ┌───────────────────────────────────────────────────────────┐
- │                     React Frontend                        │
- │                                                           │
- │ Request Center | Workflow Queue | Tracking | Knowledge UI │
- │ Role-Aware Dashboard | Authentication                    │
- └──────────────────────────┬────────────────────────────────┘
-                            │ HTTP / REST
-                            ▼
- ┌───────────────────────────────────────────────────────────┐
- │                    Node.js + Express                      │
- │                                                           │
- │ Authentication | Authorization | Request API              │
- │ Policy Engine | Workflow Engine | Audit Trail             │
- │ MongoDB Integration | AI Service Integration              │
- └───────────────┬───────────────────────┬───────────────────┘
-                 │                       │
-                 │ MongoDB               │ Server-to-server
-                 ▼                       ▼
-       ┌──────────────────┐     ┌──────────────────────────┐
-       │     MongoDB      │     │      FastAPI AI Service  │
-       │                  │     │                          │
-       │ Users            │     │ RAG                      │
-       │ Requests         │     │ Embeddings               │
-       │ Workflow Stages  │     │ Semantic Search          │
-       │ Decisions        │     │ Request Intelligence     │
-       │ Evidence         │     │                          │
-       │ Audit Events     │     └────────────┬─────────────┘
-       └──────────────────┘                  │
-                                             ▼
-                                  ┌────────────────────────┐
-                                  │        Ollama           │
-                                  │      Local LLM          │
-                                  └────────────────────────┘
-                                             │
-                                             ▼
-                                  ┌────────────────────────┐
-                                  │   Enterprise Knowledge │
-                                  │                         │
-                                  │ data/documents/         │
-                                  │ ai-service/vector_store │
-                                  └────────────────────────┘
+ ┌─────────────────────────────────────────────────────────────┐
+ │                         FRONTEND                            │
+ │                         React + Vite                        │
+ │                                                             │
+ │  Authentication | Request Center | Dashboard | Knowledge   │
+ │  Workflow Queue | Request Details | Tracking | Admin UI    │
+ └───────────────────────────┬─────────────────────────────────┘
+                             │ HTTP / REST
+                             ▼
+ ┌─────────────────────────────────────────────────────────────┐
+ │                          BACKEND                            │
+ │                      Node.js + Express                      │
+ │                                                             │
+ │ Auth | Authorization | Request APIs | Policy Engine        │
+ │ Workflow Engine | Approvals | Processing | Audit Trail     │
+ └───────────────┬──────────────────────────┬──────────────────┘
+                 │                          │
+                 │ Mongoose                 │ HTTP
+                 ▼                          ▼
+        ┌──────────────────┐      ┌───────────────────────────┐
+        │     MongoDB      │      │      FASTAPI AI SERVICE   │
+        │                  │      │                           │
+        │ Users            │      │ Request Intelligence      │
+        │ Requests         │      │ Embeddings                │
+        │ Workflows        │      │ Semantic Search           │
+        │ Decisions        │      │ RAG                       │
+        │ Evidence         │      │ Query Optimization        │
+        │ Audit Events     │      │ Reranking                 │
+        └──────────────────┘      └─────────────┬─────────────┘
+                                                │
+                          ┌─────────────────────┴──────────────┐
+                          │                                    │
+                          ▼                                    ▼
+                ┌───────────────────┐             ┌────────────────────┐
+                │ Sentence          │             │      Ollama        │
+                │ Transformers      │             │    Local LLM       │
+                │ Embedding Model   │             │    llama3.2:3b      │
+                └─────────┬─────────┘             └────────────────────┘
+                          │
+                          ▼
+                ┌──────────────────────────────┐
+                │ Enterprise Knowledge Base   │
+                │ documents/ + vector_store/  │
+                └──────────────────────────────┘
 ```
+
+### Architectural principle
+
+The AI service is responsible for **understanding and retrieval**. The Node.js backend remains responsible for **authorization, policy evaluation, workflow execution, persistence, and auditability**.
 
 ---
 
-# Core Components
+# Architecture Components
 
 ## 1. React Frontend
 
-The frontend provides the user interface for the platform.
+The frontend is the user-facing application.
 
-Major areas include:
+It is built with React and Vite and provides interfaces for:
 
-- Login and authentication
-- Request Center
+- Authentication
+- Employee request submission
+- Knowledge search
 - Request analysis
-- Workflow Queue
-- Workflow tracking
-- Knowledge/document management
+- Recommended workflows
+- Workflow queue
+- Approvals
+- Processing
+- Request tracking
+- Knowledge/document administration
 - Role-aware dashboards
-- Request details
-- Decision and action interfaces
 
-The frontend communicates with the Express backend.
+The frontend communicates with the Node.js backend through REST APIs.
 
-It does **not** directly communicate with the AI service.
+The frontend is not responsible for making authoritative business decisions.
 
 ---
 
 ## 2. Node.js + Express Backend
 
-The backend is the central application layer.
+The backend is the central application and business layer.
 
-Responsibilities include:
+It handles:
 
 - Authentication
-- JWT validation
+- JWT verification
 - Authorization
 - Role checks
 - Department checks
 - Request creation
-- Workflow management
+- Request retrieval
+- Workflow generation
 - Policy evaluation
 - Approval handling
-- Processing
+- Processing actions
 - Escalation
 - Audit logging
 - MongoDB persistence
-- Communication with the AI service
+- AI-service communication
 
-The backend is the final authority for workflow execution.
+The backend is the final authority for enterprise workflow execution.
+
+Important implementation areas include:
+
+```text
+backend/server.js
+backend/config/
+backend/middleware/
+backend/models/
+backend/services/
+backend/scripts/
+backend/tests/
+```
 
 ---
 
 ## 3. FastAPI AI Service
 
-The AI service is separated from the main backend.
+The AI service is isolated from the main application backend so that AI functionality can evolve independently.
 
-Responsibilities include:
+Current application areas include:
 
-- Document processing
+```text
+ai-service/app/api/
+ai-service/app/services/intelligence/
+ai-service/app/services/rag/
+ai-service/app/services/
+```
+
+The FastAPI application exposes knowledge, intelligence, document-file, search, and health functionality.
+
+The service includes components for:
+
+- Request extraction
+- Request analysis
+- Intent inference
+- Action-intent classification
 - Embeddings
-- Semantic retrieval
-- RAG context generation
-- Request intelligence
-- Structured extraction
-- Knowledge-grounded AI responses
-
-This separation allows the AI layer to evolve independently from the business application.
+- Retrieval
+- Reranking
+- Query optimization
+- RAG context construction
+- Local generation
+- Domain guarding
+- Document ingestion
+- PDF processing
+- Metadata extraction
+- Knowledge governance
+- Version detection
+- Conflict detection
 
 ---
 
 ## 4. Ollama
 
-Ollama provides the local LLM runtime.
+Ollama provides local LLM inference for request intelligence.
 
-KnowledgeOS uses a locally hosted model instead of requiring every request to be sent to a paid external LLM API.
-
-Default Ollama endpoint:
+Default endpoint:
 
 ```text
 http://127.0.0.1:11434
 ```
 
-The exact model should match the model configured by the current AI-service implementation.
-
----
-
-## 5. RAG Layer
-
-RAG means **Retrieval-Augmented Generation**.
-
-Instead of asking an LLM to answer only from its general training knowledge, KnowledgeOS first retrieves relevant enterprise documents and uses that retrieved context when generating or analyzing a result.
-
-This helps ground responses and request analysis in the organization's own knowledge.
-
----
-
-## 6. Policy / Workflow Engine
-
-The policy workflow engine converts AI-extracted information into deterministic workflow behavior.
-
-The authoritative implementation is:
+Default model configured by the current AI implementation:
 
 ```text
-backend/services/policyWorkflowEngine.js
+llama3.2:3b
 ```
 
-Policy configuration is maintained in:
+The provider can be configured through:
 
 ```text
-backend/config/policies.js
+LLM_PROVIDER
+OLLAMA_BASE_URL
+OLLAMA_MODEL
 ```
 
-The workflow engine controls:
-
-- Department routing
-- Approval requirements
-- Approval stages
-- Processing stages
-- Escalation
-- Workflow state transitions
-- Role authorization
+The current provider implementation supports Ollama.
 
 ---
 
-# RAG Architecture
+## 5. MongoDB
 
-The RAG pipeline follows this general flow:
+MongoDB stores application state and enterprise workflow data.
+
+The backend uses Mongoose for MongoDB integration.
+
+The database can contain information such as:
+
+- Users
+- Roles
+- Departments
+- Requests
+- Workflow state
+- Decisions
+- Evidence
+- Audit events
+
+The connection string is configured through `MONGODB_URI`.
+
+---
+
+# RAG Pipeline
+
+RAG stands for **Retrieval-Augmented Generation**.
+
+KnowledgeOS does not depend only on the general knowledge of an LLM. It first searches the enterprise knowledge base and uses relevant retrieved information as context.
+
+The pipeline is approximately:
 
 ```text
-User Query / Request
-        ↓
-Text Processing
-        ↓
+User Question / Request
+          ↓
+Text Normalization
+          ↓
+Question / Intent Analysis
+          ↓
+Query Optimization
+          ↓
 Embedding Generation
-        ↓
-Semantic / Vector Search
-        ↓
-Relevant Documents and Chunks
-        ↓
+          ↓
+Semantic Retrieval
+          ↓
+Candidate Documents / Chunks
+          ↓
+Reranking / Relevance Filtering
+          ↓
 Context Construction
-        ↓
-Local LLM
-        ↓
-Grounded Result / Request Intelligence
+          ↓
+Local Generation / Structured Intelligence
+          ↓
+Answer + Evidence + Metadata
 ```
 
-The indexed knowledge store is located at:
+Important RAG implementation areas include:
 
 ```text
-ai-service/vector_store/
+ai-service/app/services/rag/embeddings.py
+ai-service/app/services/rag/retriever.py
+ai-service/app/services/rag/request_reranker.py
+ai-service/app/services/rag/query_optimizer.py
+ai-service/app/services/rag/context_builder.py
+ai-service/app/services/rag/request_context.py
+ai-service/app/services/rag/local_generator.py
+ai-service/app/services/rag/vector_store.py
+ai-service/app/services/rag/vector_store_manager.py
+ai-service/app/services/rag/domain_guard.py
 ```
 
-Source enterprise documents are located at:
+The knowledge ingestion side includes:
 
 ```text
-data/documents/
+ai-service/app/services/chunker.py
+ai-service/app/services/pdf_processor.py
+ai-service/app/services/text_cleaner.py
+ai-service/app/services/metadata_extractor.py
+ai-service/app/services/ingestion_pipeline.py
+ai-service/app/services/knowledge_governance.py
+ai-service/app/services/version_detector.py
+ai-service/app/services/conflict_detector.py
 ```
-
-The same knowledge layer can support both knowledge questions and request-aware workflow analysis.
 
 ---
 
 # Dynamic Workflow Automation
 
-Dynamic workflow automation means the workflow is not necessarily identical for every request type.
+Dynamic workflow automation is one of the main ideas behind KnowledgeOS.
 
-The route can depend on structured request attributes and configured policies.
+The workflow does not have to be a single hard-coded path for every request. The backend can use structured request information and configured enterprise policies to determine the appropriate stages.
 
-For example, a purchase request can have different approval requirements based on the purchase amount.
-
-Conceptually:
+Example:
 
 ```text
-Purchase Request
+Employee Request
        ↓
-Extract Purchase Amount
+Identify Request Type
        ↓
-Policy Evaluation
+Extract Important Attributes
        ↓
-Determine Approval Requirement
+Retrieve Relevant Policy
        ↓
-Generate Workflow Stages
+Evaluate Backend Policy
        ↓
-Manager / Finance / Procurement
+Determine Department
        ↓
-Processing
+Determine Approval Requirements
+       ↓
+Create Workflow Stages
+       ↓
+Approval
+       ↓
+Department Processing
        ↓
 Completion
 ```
 
-The exact thresholds and stages are defined by the project's policy configuration.
+For example, a purchase request may require different processing or approval stages depending on its attributes such as amount, purpose, or category.
 
-This is why KnowledgeOS is more than a document chatbot: **knowledge helps understand and ground the request, while the workflow engine executes the enterprise process.**
+The authoritative policy implementation is maintained in:
 
----
+```text
+backend/config/policies.js
+```
 
-# Important Design Principle
+The workflow logic is implemented through backend services, including:
 
-## The LLM Does Not Control the Enterprise Workflow
+```text
+backend/services/policyWorkflowEngine.js
+```
 
-This is one of the most important architectural decisions in KnowledgeOS.
-
-### LLM responsibilities
-
-The LLM can help with:
-
-- Understanding natural language
-- Identifying intent
-- Extracting entities
-- Classifying request information
-- Producing structured request intelligence
-- Using retrieved enterprise knowledge as context
-
-### RAG responsibilities
-
-RAG provides:
-
-- Relevant policy documents
-- SOP information
-- Supporting evidence
-- Document/version context
-
-### Backend responsibilities
-
-The backend controls:
-
-- Routing
-- Approval requirements
-- Authorization
-- Department validation
-- Workflow state
-- Escalation
-- Processing
-- Audit history
-
-This architecture reduces the risk of unpredictable workflow decisions and makes business behavior reproducible and auditable.
+The exact rules should always be read from the current repository configuration rather than assumed from the README.
 
 ---
 
-# Supported Departments
+# AI vs Backend Responsibilities
 
-KnowledgeOS currently supports these enterprise areas:
+This separation is a central design decision in KnowledgeOS.
+
+| Layer | Responsibility |
+|---|---|
+| React | User interface and interaction |
+| FastAPI AI Service | AI request intelligence and knowledge retrieval |
+| Embeddings | Semantic representation of text |
+| RAG | Retrieve relevant enterprise context |
+| Ollama | Local LLM inference |
+| Node.js / Express | Business logic and application APIs |
+| Policy Engine | Deterministic business-policy evaluation |
+| Workflow Engine | Workflow creation and state transitions |
+| MongoDB | Persistent application data |
+| Audit Layer | Traceability of actions and decisions |
+
+### What the LLM can do
+
+- Understand natural language.
+- Extract relevant information.
+- Infer request intent.
+- Classify action intent.
+- Generate structured intelligence.
+- Use retrieved enterprise context.
+
+### What the LLM should not control
+
+- Final authorization decisions.
+- Access control.
+- Enterprise policy configuration.
+- Approval authority.
+- Workflow state transitions.
+- Audit records.
+- Security-sensitive backend rules.
+
+The backend validates and executes the actual business process.
+
+---
+
+# Enterprise Departments
+
+The current project models the following enterprise areas:
 
 1. **HR**
 2. **IT**
@@ -556,56 +757,64 @@ KnowledgeOS currently supports these enterprise areas:
 4. **Finance & Procurement**
 5. **Administration & Facilities**
 
----
-
-# Supported Roles
-
-The platform includes role-aware access for:
-
-- **Employee** — creates and tracks personal requests.
-- **Reporting Manager** — reviews requests requiring manager approval.
-- **Department Processor** — processes requests assigned to a department.
-- **Department Head** — handles department-level decisions and approvals.
-- **HR Administrator** — manages HR-related workflows.
-- **Knowledge Administrator** — manages enterprise knowledge documents.
-- **System Administrator** — manages system-level administration.
-
-Permissions are enforced on the backend rather than relying only on frontend visibility.
+Department values are represented in the application configuration and user data.
 
 ---
 
-# Supported Workflows
+# Roles and Access
 
-KnowledgeOS currently models workflows such as:
+KnowledgeOS includes role-aware workflows for:
+
+| Role | Typical responsibility |
+|---|---|
+| Employee | Create and track personal requests |
+| Reporting Manager | Review and approve employee requests |
+| Department Processor | Process requests assigned to a department |
+| Department Head | Handle department-level decisions |
+| HR Administrator | Manage HR-related administrative workflows |
+| Knowledge Administrator | Manage enterprise knowledge |
+| System Administrator | System-level administration |
+
+The frontend may hide actions that a user cannot perform, but authorization is enforced by the backend as well.
+
+---
+
+# Supported Request Types
+
+The current system models enterprise requests including:
 
 - Leave Request
 - Work From Home Request
 - IT Service / Laptop Request
 - Access Request
-- Reimbursement
+- Reimbursement / Expense Refund
 - Purchase Request
 - Security Incident
-- Facilities / Safety Request
+- Facilities Request
 
-The workflow engine can route requests differently based on their extracted attributes and configured policies.
+The AI layer includes intent handling for these request categories, while the backend policy layer controls the resulting workflow behavior.
 
 ---
 
-# Example End-to-End Flow
+# End-to-End Example
 
-Consider this employee request:
+Consider:
 
 ```text
 I want to purchase a laptop for ₹80,000 for development work.
 ```
 
-### Step 1 — Employee submits request
+### 1. Employee submits the request
 
-The employee enters the request naturally in the Request Center.
+The request is entered through the React frontend.
 
-### Step 2 — AI understands the request
+### 2. Backend receives the request
 
-The AI service extracts relevant information such as:
+The Node.js API authenticates the user and forwards the relevant AI operation to the FastAPI service.
+
+### 3. AI understands the request
+
+The AI layer can identify structured information such as:
 
 ```text
 Intent: Purchase Request
@@ -614,38 +823,33 @@ Amount: ₹80,000
 Purpose: Development
 ```
 
-### Step 3 — RAG retrieves enterprise knowledge
+### 4. Knowledge retrieval
 
-The system searches the knowledge base for relevant procurement policies and supporting documents.
+The RAG layer searches the enterprise knowledge base for relevant procurement information.
 
-### Step 4 — Evidence is attached
+### 5. Evidence is returned
 
-Relevant document/chunk information is returned as supporting evidence.
+Relevant document/chunk metadata can be associated with the result so the information can be traced back to enterprise knowledge.
 
-### Step 5 — Backend evaluates policy
+### 6. Backend evaluates policy
 
-The backend reads the configured purchase policy.
+The Node.js backend evaluates the applicable policy configuration.
 
-### Step 6 — Workflow is generated
+### 7. Dynamic workflow is generated
 
-The system determines the appropriate approval and processing stages based on the configured policy.
+The workflow engine creates the appropriate approval and processing stages according to the configured policy.
 
-### Step 7 — Authorized users act
+### 8. Authorized users act
 
-The active workflow role can:
+Depending on the workflow, authorized users can approve, reject, process, or escalate the request.
 
-- Approve
-- Reject
-- Process
-- Escalate
+### 9. Audit history is recorded
 
-### Step 8 — Audit trail is created
+Important workflow actions and decisions are recorded.
 
-Actions and decisions are recorded for tracking and governance.
+### 10. Employee tracks the request
 
-### Step 9 — Employee tracks the request
-
-The employee can see the workflow status and timeline.
+The employee can view the request status and workflow progress.
 
 ---
 
@@ -655,458 +859,589 @@ The employee can see the workflow status and timeline.
 
 - React 19
 - Vite
-- Tailwind CSS
-- React Router
-- JavaScript / JSX
+- React Router 7
+- Tailwind CSS 4
+- Framer Motion
+- Lucide React
 
 ## Backend
 
 - Node.js
 - Express.js
 - MongoDB
-- JWT Authentication
+- Mongoose
+- JWT
+- bcryptjs
+- CORS
+- dotenv
 
 ## AI Service
 
 - Python 3
 - FastAPI
+- Uvicorn
+- Pydantic
+- pypdf
+- python-dotenv
+- python-multipart
 - sentence-transformers
-- RAG
-- Semantic Search
 
-## Local AI Runtime
+## Local AI
 
 - Ollama
+- `llama3.2:3b` by default
 
-## Development / Infrastructure
+## Development
 
 - Git
 - GitHub
-- pnpm
+- pnpm / npm-compatible Node package workflow
 - Python virtual environment
-- Local MongoDB
+- GitHub Actions
+
+The repository's current package manifests should be treated as the source of truth for dependency versions.
 
 ---
 
-# Project Structure
+# Repository Structure
+
+The repository is organized as a multi-service application:
 
 ```text
 KnowledgeOS/
 │
-├── frontend/
-│   ├── public/
-│   │   └── logo.png
-│   └── src/
-│       ├── components/
-│       ├── pages/
-│       ├── services/
-│       ├── App.jsx
-│       ├── main.jsx
-│       └── index.css
-│
-├── backend/
-│   ├── config/
-│   │   └── policies.js
-│   ├── models/
-│   ├── routes/
-│   ├── services/
-│   │   └── policyWorkflowEngine.js
-│   ├── scripts/
-│   │   └── seed.js
-│   ├── tests/
-│   ├── server.js
-│   └── package.json
+├── .github/
+│   └── workflows/
+│       └── quality.yml
 │
 ├── ai-service/
 │   ├── app/
 │   │   ├── api/
+│   │   │   ├── document_file_api.py
+│   │   │   ├── intelligence_api.py
+│   │   │   └── knowledge_api.py
+│   │   │
 │   │   ├── services/
+│   │   │   ├── intelligence/
+│   │   │   ├── rag/
+│   │   │   ├── chunker.py
+│   │   │   ├── conflict_detector.py
+│   │   │   ├── ingestion_pipeline.py
+│   │   │   ├── knowledge_governance.py
+│   │   │   ├── metadata_extractor.py
+│   │   │   ├── pdf_processor.py
+│   │   │   ├── rag_handoff.py
+│   │   │   ├── text_cleaner.py
+│   │   │   └── version_detector.py
+│   │   │
 │   │   └── main.py
-│   ├── vector_store/
-│   ├── tests/
 │   ├── evaluation/
-│   ├── requirements.txt
-│   └── .env
+│   ├── vector_store/
+│   └── requirements.txt
+│
+├── backend/
+│   ├── config/
+│   ├── middleware/
+│   ├── models/
+│   ├── scripts/
+│   ├── services/
+│   ├── tests/
+│   ├── .env.example
+│   ├── package.json
+│   ├── pnpm-lock.yaml
+│   └── server.js
 │
 ├── data/
 │   └── documents/
-│       ├── HR/
-│       ├── IT/
-│       ├── Security/
-│       ├── Finance/
-│       └── Administration/
+│
+├── documents/
 │
 ├── docs/
-│   ├── development/
-│   └── research/
 │
+├── frontend/
+│   ├── src/
+│   ├── public/
+│   ├── package.json
+│   └── ...
+│
+├── .gitignore
+├── package.json
+├── pnpm-lock.yaml
 └── README.md
 ```
+
+The repository structure may grow as development continues; use the actual repository tree as the source of truth for newly added files.
 
 ---
 
 # Prerequisites
 
-Before running KnowledgeOS, install the following:
+Before running KnowledgeOS locally, install:
+
+### Required
 
 - Git
 - Node.js
-- pnpm
+- npm or pnpm
 - Python 3
 - MongoDB
 - Ollama
 
-Recommended environment:
+### Recommended
 
-```text
-Windows / Linux / macOS
-Node.js
-Python 3
-MongoDB
-Ollama
-Git
-```
+- VS Code
+- Python virtual environments
+- A machine with enough RAM for the selected local LLM
+
+The project is intended to run locally without requiring a paid external LLM API.
 
 ---
 
 # Clone the Repository
 
-Clone the project using:
-
 ```bash
 git clone https://github.com/amityadav2321/KnowledgeOS.git
-```
-
-Enter the project:
-
-```bash
 cd KnowledgeOS
 ```
+
+If the repository is private, make sure your GitHub account has access before cloning.
 
 ---
 
 # Environment Configuration
 
-## Backend `.env`
-
-Create:
+The backend includes an environment template:
 
 ```text
-backend/.env
+backend/.env.example
 ```
 
-Example:
+Create the real environment file:
+
+### Windows PowerShell
+
+```powershell
+Copy-Item backend/.env.example backend/.env
+```
+
+### macOS / Linux
+
+```bash
+cp backend/.env.example backend/.env
+```
+
+Then configure:
+
+```env
+MONGODB_URI=your_mongodb_connection_string_here
+JWT_SECRET=replace_with_a_long_random_secret
+PORT=5000
+```
+
+For local MongoDB, a typical connection string is:
 
 ```env
 MONGODB_URI=mongodb://127.0.0.1:27017/knowledgeos
-JWT_SECRET=replace-with-a-local-secret
-PORT=5000
-AI_SERVICE_URL=http://127.0.0.1:8000
-FRONTEND_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ```
 
-### Variable explanation
+Use a strong random value for `JWT_SECRET` outside of demo environments.
 
-| Variable | Purpose |
-|---|---|
-| `MONGODB_URI` | MongoDB connection string |
-| `JWT_SECRET` | Secret used for JWT authentication |
-| `PORT` | Express backend port |
-| `AI_SERVICE_URL` | FastAPI AI service address |
-| `FRONTEND_ORIGINS` | Allowed frontend origins for CORS |
+### AI environment variables
 
-Use a strong local secret for `JWT_SECRET`.
-
----
-
-## Frontend `.env`
-
-The frontend can optionally contain:
-
-```text
-frontend/.env
-```
-
-Example:
+The AI service reads the following configuration:
 
 ```env
-VITE_API_URL=http://localhost:5000/api
+LLM_PROVIDER=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=llama3.2:3b
 ```
 
-If the frontend already uses the project's default API configuration, this may not need to be changed.
+If these variables are not supplied, the current implementation defaults to Ollama, the local Ollama endpoint above, and `llama3.2:3b`.
+
+Do **not** commit real `.env` files or secrets to GitHub. The repository's `.gitignore` excludes `.env` files while keeping `.env.example` available as a template.
 
 ---
 
-## AI Service `.env`
+# Install Dependencies
 
-Create the AI-service environment configuration expected by the current AI-service implementation.
+KnowledgeOS currently contains separate Node.js applications for the frontend and backend plus a Python AI service.
 
-The AI service should point to the locally running Ollama instance and the configured model.
+## 1. Frontend
 
-Do not commit API keys, secrets, passwords, or `.env` files.
-
----
-
-# Installation
-
-## 1. Install Frontend Dependencies
-
-From the project root:
-
-```powershell
+```bash
 cd frontend
 pnpm install
 ```
 
----
+Or:
 
-## 2. Install Backend Dependencies
+```bash
+npm install
+```
 
-```powershell
-cd ../backend
+## 2. Backend
+
+Open another terminal:
+
+```bash
+cd backend
 pnpm install
 ```
 
----
+Or:
 
-## 3. Create Python Environment
+```bash
+npm install
+```
 
-```powershell
-cd ../ai-service
+## 3. AI Service
+
+Open another terminal from the repository root:
+
+```bash
+cd ai-service
 python -m venv .venv
 ```
 
-Activate it on Windows PowerShell:
+Activate the environment.
+
+### Windows PowerShell
 
 ```powershell
 .venv\Scripts\Activate.ps1
 ```
 
+### Windows CMD
+
+```cmd
+.venv\Scripts\activate
+```
+
+### macOS / Linux
+
+```bash
+source .venv/bin/activate
+```
+
 Install Python dependencies:
 
-```powershell
+```bash
 pip install -r requirements.txt
 ```
-
-If PowerShell blocks environment activation, use the virtual environment's Python executable directly or configure PowerShell appropriately.
-
----
-
-# Ollama Setup
-
-KnowledgeOS uses Ollama for the local LLM runtime.
-
-Start Ollama using:
-
-```powershell
-ollama serve
-```
-
-Default endpoint:
-
-```text
-http://127.0.0.1:11434
-```
-
-Make sure the model configured in the AI service is installed and available.
-
-Check available models with:
-
-```powershell
-ollama list
-```
-
-If your project configuration requires a model that is not installed, install that configured model before running AI-backed features.
-
-### Important
-
-If you see an error similar to:
-
-```text
-bind: Only one usage of each socket address is normally permitted
-```
-
-it usually means an Ollama server is already running on the default port. Do not start another Ollama server; use the existing running instance.
 
 ---
 
 # MongoDB Setup
 
-Start your local MongoDB server using the installation's normal MongoDB service or local server command.
+KnowledgeOS requires MongoDB for the backend application data.
 
-KnowledgeOS expects the default local connection:
+You can use either:
+
+- A local MongoDB installation, or
+- A MongoDB deployment that provides a connection URI.
+
+For local MongoDB, the default seed script can fall back to:
 
 ```text
 mongodb://127.0.0.1:27017/knowledgeos
 ```
 
-The database can be created automatically when the backend connects and writes data, depending on the MongoDB setup.
-
----
-
-# Run the Project
-
-KnowledgeOS contains three application services:
-
-1. AI Service — FastAPI
-2. Backend — Node.js / Express
-3. Frontend — React / Vite
-
-Run them in **three separate terminals**.
-
-Recommended startup order:
+When using a configured connection string, put it in:
 
 ```text
-MongoDB
-   ↓
-Ollama
-   ↓
-AI Service
-   ↓
-Backend
-   ↓
-Frontend
+backend/.env
 ```
+
+as:
+
+```env
+MONGODB_URI=your_connection_string
+```
+
+Make sure MongoDB is running before starting the backend or seed script.
 
 ---
 
-## Terminal 1 — Start AI Service
+# Ollama and Local LLM Setup
 
-```powershell
-cd KnowledgeOS\ai-service
-.venv\Scripts\Activate.ps1
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+KnowledgeOS uses Ollama for local LLM inference.
+
+Install Ollama from the official Ollama distribution for your operating system, then make sure the Ollama service is running.
+
+Pull the model used by the current implementation:
+
+```bash
+ollama pull llama3.2:3b
 ```
 
-AI service:
+Start Ollama if it is not already running:
+
+```bash
+ollama serve
+```
+
+The expected default endpoint is:
 
 ```text
-http://127.0.0.1:8000
+http://127.0.0.1:11434
 ```
+
+You can verify the model is available with:
+
+```bash
+ollama list
+```
+
+### Important
+
+If you see an error such as:
+
+```text
+listen tcp 127.0.0.1:11434: bind: Only one usage of each socket address ...
+```
+
+it generally means another Ollama process is already listening on port `11434`. In that situation, you normally do not need to start a second `ollama serve` process; check that the existing Ollama service is running and accessible.
 
 ---
 
-## Terminal 2 — Start Backend
+# Run KnowledgeOS
 
-```powershell
-cd KnowledgeOS\backend
+KnowledgeOS uses three main services during local development.
+
+```text
+Frontend  →  http://localhost:5173
+Backend   →  http://localhost:5000
+AI        →  http://localhost:8000
+Ollama    →  http://127.0.0.1:11434
+MongoDB   →  configured MongoDB URI
+```
+
+The exact frontend port can change if Vite selects another available port.
+
+## Terminal 1 — Backend
+
+```bash
+cd KnowledgeOS/backend
 pnpm dev
 ```
 
-Backend:
+Or:
+
+```bash
+npm run dev
+```
+
+The backend uses the `PORT` value from `.env`, with the repository template using `5000`.
+
+## Terminal 2 — AI Service
+
+```bash
+cd KnowledgeOS/ai-service
+```
+
+Activate the virtual environment and run:
+
+```bash
+uvicorn app.main:app --reload --port 8000
+```
+
+## Terminal 3 — Frontend
+
+```bash
+cd KnowledgeOS/frontend
+pnpm dev
+```
+
+Or:
+
+```bash
+npm run dev
+```
+
+Open the Vite URL shown in the terminal, normally:
+
+```text
+http://localhost:5173
+```
+
+---
+
+# Verify Services
+
+## Backend
+
+Check the backend URL configured by the application, normally:
 
 ```text
 http://localhost:5000
 ```
 
-Health endpoint:
-
-```text
-http://localhost:5000/api/health
-```
-
----
-
-## Terminal 3 — Start Frontend
-
-```powershell
-cd KnowledgeOS\frontend
-pnpm dev
-```
-
-Frontend:
-
-```text
-http://localhost:5173
-```
-
-Open the frontend URL in your browser.
-
----
-
-# Service URLs
-
-| Service | Default URL |
-|---|---|
-| Frontend | `http://localhost:5173` |
-| Backend | `http://localhost:5000` |
-| Backend Health | `http://localhost:5000/api/health` |
-| AI Service | `http://127.0.0.1:8000` |
-| Ollama | `http://127.0.0.1:11434` |
-| MongoDB | `mongodb://127.0.0.1:27017` |
-
----
-
-# Verify the Services
-
-## Backend
-
-Open:
-
-```text
-http://localhost:5000/api/health
-```
-
-The endpoint should return the backend health response.
-
 ## AI Service
 
-Open:
+The FastAPI service provides:
 
 ```text
-http://127.0.0.1:8000
+GET /
+GET /health
+POST /search
 ```
 
-The response depends on the FastAPI application configuration.
-
-## Frontend
-
-Open:
+The health endpoint is:
 
 ```text
-http://localhost:5173
+http://localhost:8000/health
 ```
 
-The KnowledgeOS frontend should load.
+Expected response:
+
+```json
+{
+  "status": "ok",
+  "service": "ai-service"
+}
+```
+
+The root endpoint also identifies the service as the KnowledgeOS AI Service.
 
 ---
 
 # Seed Demo Users
 
-The project contains a seed script for development/demo accounts.
-
-From the backend directory:
-
-```powershell
-cd backend
-pnpm run seed
-```
-
-The seed implementation contains demo users for the configured enterprise roles.
-
-Use the credentials defined by the current seed implementation rather than placing production credentials in this README.
-
----
-
-# How to Use the Application
-
-## 1. Login
-
-Open the frontend and log in using a configured user account.
-
-The interface is role-aware, so available actions depend on the authenticated user's role and permissions.
-
----
-
-## 2. Employee — Create a Request
-
-Go to:
+The backend contains a seed script:
 
 ```text
-Request Center
+backend/scripts/seed.js
 ```
 
-Enter a natural-language request.
+From the backend directory run:
+
+```bash
+pnpm seed
+```
+
+Or:
+
+```bash
+npm run seed
+```
+
+The script creates or updates the demo organizational accounts and associates employee accounts with the demo reporting manager.
+
+---
+
+# Demo Accounts
+
+The current seed script defines these demonstration accounts.
+
+| Name | Email | Password | Role | Department |
+|---|---|---|---|---|
+| Amit Yadav | `amit.yadav@knowledgeos.demo` | `employee123` | Employee | IT |
+| Akshay Aute | `akshay.aute@knowledgeos.demo` | `employee123` | Employee | IT |
+| Abhijit Bamdale | `abhijit.bamdale@knowledgeos.demo` | `employee123` | Employee | IT |
+| Meera Manager | `manager@knowledgeos.demo` | `manager123` | Reporting Manager | IT |
+| Priya Admin | `admin@knowledgeos.demo` | `admin123` | System Administrator | IT |
+| Rohan HR | `hr@knowledgeos.demo` | `hrrole123` | HR Administrator | HR |
+| Neha IT Processor | `it.processor@knowledgeos.demo` | `itprocessor123` | Department Processor | IT |
+| Vikram Security Head | `security.head@knowledgeos.demo` | `securityhead123` | Department Head | INFORMATION_SECURITY |
+| Sameer Security Processor | `security.processor@knowledgeos.demo` | `securityprocessor123` | Department Processor | INFORMATION_SECURITY |
+| Kabir Finance Processor | `finance.processor@knowledgeos.demo` | `financeprocessor123` | Department Processor | FINANCE_PROCUREMENT |
+| Nisha Finance Head | `finance.head@knowledgeos.demo` | `financehead123` | Department Head | FINANCE_PROCUREMENT |
+| Arjun Facilities Processor | `facilities.processor@knowledgeos.demo` | `facilitiesprocessor123` | Department Processor | ADMINISTRATION_FACILITIES |
+| Isha Facilities Head | `facilities.head@knowledgeos.demo` | `facilitieshead123` | Department Head | ADMINISTRATION_FACILITIES |
+| Ananya Knowledge Admin | `knowledge@knowledgeos.demo` | `knowledge123` | Knowledge Administrator | HR |
+
+> These credentials are for the project's local/demo environment only. Change or remove demo credentials before using the application in a real environment.
+
+---
+
+# Knowledge Base and Documents
+
+KnowledgeOS is designed around enterprise knowledge documents.
+
+The repository contains knowledge-related locations including:
+
+```text
+data/documents/
+documents/
+ai-service/vector_store/
+```
+
+### Source documents
+
+Enterprise-style demo documents can be placed in the project's document directories according to the current ingestion implementation.
+
+### Processing pipeline
+
+Documents can go through stages such as:
+
+```text
+Document
+   ↓
+PDF/Text Processing
+   ↓
+Cleaning
+   ↓
+Metadata Extraction
+   ↓
+Chunking
+   ↓
+Embedding
+   ↓
+Vector Store
+   ↓
+Semantic Retrieval
+```
+
+### Vector store
+
+The AI service contains a vector-store implementation and vector-store manager for indexed knowledge.
+
+When documents change, the knowledge index should be regenerated/reindexed using the repository's current ingestion and indexing workflow.
+
+Do not assume that simply adding a PDF automatically makes it searchable unless the current ingestion pipeline has been executed.
+
+---
+
+# Using the Application
+
+A typical demonstration flow is:
+
+### Step 1 — Start all services
+
+Start MongoDB, Ollama, the AI service, backend, and frontend.
+
+### Step 2 — Seed demo accounts
+
+Run:
+
+```bash
+cd backend
+pnpm seed
+```
+
+### Step 3 — Log in
+
+Use one of the seeded accounts.
+
+### Step 4 — Search enterprise knowledge
+
+Ask questions related to the loaded enterprise policies and documents.
+
+For example:
+
+```text
+How many casual leaves are available?
+```
+
+or:
+
+```text
+What is the process for requesting work from home?
+```
+
+The AI service retrieves relevant knowledge and returns an answer with source/evidence information where available.
+
+### Step 5 — Submit an actionable request
 
 Example:
 
@@ -1114,660 +1449,486 @@ Example:
 I want to purchase a laptop for ₹80,000 for development work.
 ```
 
-KnowledgeOS analyzes the request and can display:
+The system can identify the request intent and recommend the relevant workflow.
 
-- Detected intent
-- Department
-- Priority
-- Confidence
-- Extracted entities
-- Retrieved knowledge evidence
-- Policy/workflow route
-- Workflow stages
+### Step 6 — Workflow processing
 
-The analysis endpoint is designed as a preview and does not create a persistent request.
+The backend evaluates the applicable policy and creates the workflow stages.
 
-After reviewing the analysis, use **Create Workflow** to create the actual request.
+### Step 7 — Approval / processing
 
----
+Log in with the relevant manager, department processor, or department-head account to perform authorized workflow actions.
 
-## 3. Workflow Queue
+### Step 8 — Tracking
 
-Users with workflow responsibilities can open:
-
-```text
-Workflow Queue
-```
-
-They can inspect requests assigned to their role/department and perform permitted actions.
-
-Supported actions include:
-
-```text
-APPROVE
-REJECT
-PROCESS
-ESCALATE
-```
-
----
-
-## 4. Track Workflow
-
-The tracking view provides information such as:
-
-- Current workflow stage
-- Previous stages
-- Decisions
-- Audit events
-- Supporting knowledge evidence
-- Request status
-
-This provides visibility from request creation to completion.
+Return to the employee account and inspect the request status and workflow timeline.
 
 ---
 
 # API Overview
 
-## Authentication
+The application consists of frontend APIs, backend APIs, and a separate FastAPI AI service.
+
+## AI Service
+
+The current FastAPI entry point is:
 
 ```text
-POST /api/auth/login
-GET  /api/auth/me
+ai-service/app/main.py
 ```
 
-### Login
+### Health
 
-Creates an authenticated session/token according to the project's JWT implementation.
+```http
+GET /health
+```
 
-### Current user
+### Search / RAG
 
-Returns information about the authenticated user.
+```http
+POST /search
+```
 
----
+Example request:
 
-## Knowledge APIs
+```json
+{
+  "question": "What is the leave policy?",
+  "top_k": 5
+}
+```
+
+The current implementation can return information including:
+
+- Answer
+- Best source
+- File
+- Department
+- Document ID
+- Version
+- Status
+- Effective date
+- Review date
+- Related sources
+- Score
+- Confidence
+- Sources
+- Action-required flag
+- Action kind
+- Intent
+- Recommended workflow
+- Retrieval query
+- Whether the query was optimized
+- Out-of-scope status
+
+### FastAPI application routers
+
+The AI application currently includes routers for:
 
 ```text
-POST /api/knowledge/upload
-POST /api/knowledge/reindex
-GET  /api/knowledge/documents
-POST /api/knowledge/search
-GET  /api/knowledge/file/:filename
+/api/document_file_api.py
+/api/intelligence_api.py
+/api/knowledge_api.py
 ```
 
-Knowledge upload and reindex operations require appropriate administrator authorization.
+Refer to the current router files for the exact endpoint paths and request/response schemas.
 
-Document listing, search, and protected document retrieval require an authenticated session according to the backend authorization rules.
+## Backend API
 
----
+The Node.js backend is the main application API and handles authentication, requests, workflow operations, policy evaluation, persistence, and audit functionality.
 
-## Request Intelligence
-
-```text
-POST /api/requests/analyze
-```
-
-This endpoint analyzes a request using the AI/RAG pipeline and returns information such as analysis, evidence, and the deterministic workflow route.
-
-It is a **preview operation** and does not create a persistent database request.
-
----
-
-## Create Request
-
-```text
-POST /api/requests
-```
-
-The request is analyzed, grounded with knowledge, passed through the policy workflow engine, and persisted with workflow stages and the initial audit event.
-
----
-
-## Request List
-
-```text
-GET /api/requests
-```
-
-The response is filtered according to the authenticated user's access and workflow responsibilities.
-
----
-
-## Request Details
-
-```text
-GET /api/requests/:id
-```
-
-Returns the details of a specific request and its workflow information according to authorization rules.
-
----
-
-## Workflow Action
-
-```text
-POST /api/requests/:id/action
-```
-
-Supported actions:
-
-```text
-APPROVE
-REJECT
-PROCESS
-ESCALATE
-```
-
-Before applying an action, the backend verifies the active workflow stage and the user's role/department authorization.
-
-Every important action is recorded in decision history and the audit trail.
-
----
-
-## Legacy Decision Endpoint
-
-For compatibility, the project also maintains:
-
-```text
-POST /api/requests/:id/decision
-```
-
-It uses the same workflow action handling logic.
-
----
-
-# Knowledge Management
-
-KnowledgeOS treats enterprise documents as an important source of system intelligence.
-
-Documents can contain information such as:
-
-- HR policies
-- IT policies
-- Security procedures
-- Procurement rules
-- Finance policies
-- Administrative procedures
-- Safety information
-- SOPs
-
-Source documents are stored under:
-
-```text
-data/documents/
-```
-
-The AI service indexes/retrieves knowledge through:
-
-```text
-ai-service/vector_store/
-```
-
-Knowledge administrators can upload and reindex documents through the appropriate application functionality/API.
-
----
-
-# Workflow Engine
-
-The workflow engine is the core deterministic business logic of KnowledgeOS.
-
-Primary implementation:
-
-```text
-backend/services/policyWorkflowEngine.js
-```
-
-Policy configuration:
-
-```text
-backend/config/policies.js
-```
-
-The workflow engine is responsible for converting structured request information into workflow stages.
-
-Examples of policy-driven behavior include:
-
-- Purchase approval thresholds
-- Department routing
-- Access request classification
-- Security incident escalation
-- Role-based workflow actions
-
-For access requests, routing can be determined from the extracted resource classification.
-
-For security incidents, High/Critical cases can be escalated after security triage according to the configured workflow behavior.
-
-The frontend and LLM do not independently define these enterprise routes.
-
----
-
-# Security
-
-KnowledgeOS includes multiple layers of application security.
-
-## JWT Authentication
-
-Users authenticate through JWT-based authentication.
-
-## Role-Based Authorization
-
-Actions are checked against the user's role.
-
-## Department Validation
-
-Workflow actions can be restricted based on department ownership.
-
-## Protected Knowledge
-
-Knowledge/document operations require appropriate authentication and authorization.
-
-## Server-Side Business Rules
-
-Important workflow decisions are made on the backend instead of trusting frontend input.
-
-## Environment Secrets
-
-Secrets and credentials should be stored in environment variables.
-
-Never commit:
-
-```text
-.env
-passwords
-JWT secrets
-API keys
-private credentials
-```
+Because backend routes may evolve during development, the current `backend/server.js` and service files should be treated as the authoritative API specification.
 
 ---
 
 # Testing
 
-The project contains testing/evaluation areas including:
+The backend includes automated tests under:
 
 ```text
 backend/tests/
-ai-service/tests/
-ai-service/evaluation/
 ```
 
-Testing areas include:
+Run backend tests with:
 
-- Workflow engine behavior
-- Request extraction
-- Knowledge governance
-- Retrieval quality
-- Knowledge/document versioning
-- Backend behavior
+```bash
+cd backend
+pnpm test
+```
 
-The evaluation layer can also be extended to measure retrieval and request-intelligence accuracy as the system evolves.
+Or:
+
+```bash
+npm test
+```
+
+The current backend test command uses Node's built-in test runner:
+
+```text
+node --test tests/*.test.js
+```
+
+When adding features, tests should cover important business rules such as:
+
+- Authentication
+- Authorization
+- Policy evaluation
+- Workflow generation
+- Workflow state transitions
+- Department routing
+- Request validation
+- Audit behavior
+
+---
+
+# CI / Quality
+
+The repository includes GitHub Actions configuration under:
+
+```text
+.github/workflows/quality.yml
+```
+
+The workflow is intended to provide automated quality checks for repository changes.
+
+The exact commands executed by CI should be read from the current workflow file because they may change as the project evolves.
+
+---
+
+# Security Design
+
+KnowledgeOS is designed around several security principles.
+
+### Authentication
+
+JWT-based authentication is used for backend sessions/API authorization.
+
+### Password security
+
+Passwords are hashed with `bcryptjs` rather than stored as plaintext in the database.
+
+### Role-Based Access Control
+
+Backend authorization checks user roles before protected operations.
+
+### Department-aware access
+
+Workflow actions can also depend on the user's department and role.
+
+### Environment secrets
+
+Sensitive configuration belongs in `.env` files and should not be committed.
+
+### Backend authority
+
+The frontend should not be trusted to enforce authorization by itself. Important business decisions are validated on the backend.
+
+### AI isolation
+
+The local LLM is used as an intelligence component rather than as an unrestricted enterprise decision-maker.
 
 ---
 
 # Research and Academic Purpose
 
-KnowledgeOS is also designed as a research-oriented B.Tech final-year project.
+KnowledgeOS is designed as a substantial academic and research-oriented system around the intersection of:
 
-The project explores the practical integration of AI with enterprise process automation.
-
-The main research/technical areas are:
-
+- Artificial Intelligence
+- Natural Language Processing
 - Retrieval-Augmented Generation
 - Semantic Search
-- Enterprise Knowledge Management
-- Local Large Language Models
-- Natural Language Request Understanding
-- Policy-Based Decision Systems
-- Dynamic Workflow Automation
-- Role-Based Access Control
-- Explainable evidence retrieval
-- Auditability
+- Enterprise Knowledge Systems
+- Local LLMs
+- Policy-Based Systems
+- Workflow Automation
+- Explainable AI
+- Enterprise Governance
 
-A major design question explored by the project is:
+The project provides a practical architecture for studying how AI-generated understanding can be combined with deterministic business rules.
 
-> How can natural-language AI improve enterprise workflow automation while keeping business decisions deterministic, policy-driven, and auditable?
-
-KnowledgeOS addresses this by separating:
+A major research-oriented idea is the separation between:
 
 ```text
-AI Understanding
-        ≠
-Business Decision Authority
+Probabilistic AI Understanding
+              ↓
+       Structured Output
+              ↓
+Deterministic Business Policy
+              ↓
+       Workflow Execution
 ```
 
-The AI helps understand the request and retrieve evidence, while the backend policy engine remains responsible for enterprise workflow execution.
+This separation can be evaluated for accuracy, consistency, explainability, retrieval quality, and workflow correctness.
+
+---
+
+# Design Decisions
+
+## Why a separate AI service?
+
+Keeping FastAPI/Python separate from Node.js allows the AI and application layers to evolve independently.
+
+Python provides a natural ecosystem for embeddings, document processing, NLP, and RAG experimentation, while Node.js/Express remains focused on enterprise application logic.
+
+## Why local LLM inference?
+
+Ollama allows the project to run a local model without requiring every request to be sent to a paid external LLM provider.
+
+This is useful for:
+
+- Academic demonstrations
+- Local development
+- Cost control
+- Offline/local experimentation
+- Privacy-oriented architecture experiments
+
+## Why RAG?
+
+Enterprise questions should be grounded in organization-specific knowledge rather than relying only on a general-purpose model's training knowledge.
+
+## Why deterministic policies?
+
+AI outputs can be probabilistic. Enterprise workflow rules often need predictable behavior.
+
+Therefore:
+
+```text
+AI → Understand
+RAG → Ground
+Backend → Decide
+Workflow Engine → Execute
+Audit → Record
+```
+
+## Why dynamic workflows?
+
+Different requests can require different departments, approvals, and processing stages. Dynamic workflow generation makes the platform more adaptable than a single fixed workflow.
 
 ---
 
 # Future Improvements
 
-The current system is functional and can be extended further.
+Potential future work includes:
 
-Possible future improvements include:
-
-- Higher retrieval accuracy
-- Better document chunking
 - Improved embedding models
-- Retrieval evaluation benchmarks
-- Reranking
-- Better request/entity extraction
-- More enterprise workflow templates
-- More granular policy configuration
+- Better retrieval and reranking evaluation
+- More advanced document parsing
+- OCR for scanned documents
+- Hybrid keyword + semantic retrieval
+- More robust citation/evidence handling
 - Document version comparison
-- Improved knowledge governance
-- Advanced analytics
-- Workflow SLA monitoring
-- Notification systems
-- More comprehensive automated testing
-- Production deployment
-- Scalable vector infrastructure
-- More advanced audit and compliance features
+- Policy conflict resolution improvements
+- Human-in-the-loop AI review
+- More workflow templates
+- Workflow analytics
+- SLA monitoring
+- Notifications
+- Email integration
+- Enterprise directory integration
+- Fine-grained permissions
+- Containerized deployment
+- Production observability
+- Distributed vector databases
+- Evaluation datasets and benchmark metrics
+- Automated RAG quality evaluation
+- Model comparison experiments
 
-These improvements are intended to increase accuracy, scalability, and enterprise readiness without changing the core architectural principle of separating AI understanding from deterministic workflow execution.
-
----
-
-# Development Notes
-
-## CORS
-
-The browser communicates with the **Express backend**, not directly with FastAPI.
-
-The backend communicates server-to-server with the AI service.
-
-Default frontend origins include:
-
-```text
-http://localhost:5173
-http://127.0.0.1:5173
-http://localhost:4173
-http://127.0.0.1:4173
-```
-
-Additional origins can be configured using:
-
-```env
-FRONTEND_ORIGINS=...
-```
-
-If the Vite port changes, add the new exact origin and restart the backend.
-
----
-
-## Package Manager
-
-Use **pnpm** for the Node.js services in this repository.
-
-```powershell
-pnpm install
-pnpm dev
-```
-
----
-
-## Recommended Startup Order
-
-Always prefer:
-
-```text
-1. MongoDB
-2. Ollama
-3. AI Service
-4. Backend
-5. Frontend
-```
-
-This avoids connection failures between services.
+These are future directions and are not necessarily implemented in the current version.
 
 ---
 
 # Troubleshooting
 
-## Backend cannot connect to MongoDB
+## MongoDB connection failure
 
-Check that MongoDB is running and that:
+Check that:
+
+1. MongoDB is running.
+2. `MONGODB_URI` is correct.
+3. The backend `.env` file exists.
+4. The MongoDB host and port are reachable.
+
+For local MongoDB, try:
 
 ```env
 MONGODB_URI=mongodb://127.0.0.1:27017/knowledgeos
 ```
 
-matches your local setup.
+## Ollama connection failure
 
----
+If the AI service reports that it cannot connect to Ollama:
 
-## AI requests fail
+1. Check that Ollama is running.
+2. Check port `11434`.
+3. Verify the model exists.
 
-Check:
-
-1. Ollama is running.
-2. The configured Ollama model exists.
-3. FastAPI is running on port `8000`.
-4. `AI_SERVICE_URL` points to the correct address.
-
----
-
-## Ollama port already in use
-
-If you see:
-
-```text
-Only one usage of each socket address is normally permitted
+```bash
+ollama list
 ```
 
-another Ollama process is likely already using port `11434`.
+If necessary:
 
-Use the existing Ollama server instead of starting a second one.
-
----
-
-## CORS error in browser
-
-Verify:
-
-```env
-FRONTEND_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+```bash
+ollama pull llama3.2:3b
 ```
 
-Then restart the backend.
+## Port 11434 already in use
 
-If using a different frontend port, add that exact origin.
+If `ollama serve` reports that port `11434` is already in use, another Ollama process may already be running. Check whether Ollama is already available before starting another server process.
 
----
+## AI service does not start
 
-## AI service cannot start
+Verify Python dependencies:
 
-Make sure the Python virtual environment is active:
-
-```powershell
+```bash
 cd ai-service
-.venv\Scripts\Activate.ps1
-```
-
-Then reinstall dependencies if necessary:
-
-```powershell
 pip install -r requirements.txt
 ```
 
-Start FastAPI with:
+Then run:
 
-```powershell
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```bash
+uvicorn app.main:app --reload --port 8000
 ```
 
----
-
-## Frontend cannot reach backend
+## Frontend cannot connect to backend
 
 Check:
 
-```text
-Frontend → http://localhost:5000/api
-Backend → running on port 5000
+- Backend is running.
+- Frontend is using the correct backend URL.
+- Backend port matches the frontend configuration.
+- Browser console for CORS/network errors.
+
+## Search returns no useful result
+
+Check:
+
+1. The relevant enterprise document exists.
+2. The document has been processed.
+3. The vector store contains indexed content.
+4. The query is inside the supported knowledge domain.
+5. The AI service is running.
+6. The correct retrieval/indexing configuration is being used.
+
+## Demo login does not work
+
+Run the seed script again:
+
+```bash
+cd backend
+pnpm seed
 ```
 
-If using a custom frontend API URL, verify:
-
-```env
-VITE_API_URL=http://localhost:5000/api
-```
+Then verify that MongoDB is connected successfully.
 
 ---
 
 # Project Status
 
-The current project version contains the major functional architecture and workflow implementation.
+KnowledgeOS is an actively developed academic/research project.
 
-Current status:
+The current repository contains working implementations for the major architectural layers, including:
 
-- Frontend implemented
-- Backend implemented
-- Authentication implemented
-- Role-aware workflow implemented
-- Knowledge/RAG layer implemented
-- Local Ollama integration implemented
-- Policy workflow engine implemented
-- Dynamic routing implemented
-- Workflow actions implemented
-- Audit trail implemented
-- Demo knowledge documents available
-- Testing/evaluation structure available
+- React frontend
+- Node.js/Express backend
+- MongoDB persistence
+- FastAPI AI service
+- Local Ollama provider
+- Sentence-transformer embeddings
+- Semantic retrieval
+- RAG components
+- Request intelligence
+- Policy-driven workflow logic
+- Role-aware enterprise workflows
+- Audit-oriented data handling
+- Backend tests
+- GitHub Actions quality workflow
 
-The current implementation is suitable for demonstration and further research/accuracy improvements.
+The system is still evolving, so implementation details, API contracts, UI screens, policies, and deployment configuration may change.
 
----
-
-# Complete System in One Diagram
-
-```text
-                         EMPLOYEE
-                            │
-                            ▼
-                 Natural Language Request
-                            │
-                            ▼
-                 ┌─────────────────────┐
-                 │     React UI        │
-                 │   Request Center    │
-                 └──────────┬──────────┘
-                            │
-                            ▼
-                 ┌─────────────────────┐
-                 │   Express Backend   │
-                 └──────────┬──────────┘
-                            │
-                     Request Analysis
-                            │
-                            ▼
-                 ┌─────────────────────┐
-                 │    FastAPI AI       │
-                 │                     │
-                 │ RAG + Embeddings    │
-                 │ Request Intelligence│
-                 └──────────┬──────────┘
-                            │
-                            ▼
-                     ┌──────────────┐
-                     │    Ollama    │
-                     │   Local LLM  │
-                     └──────┬───────┘
-                            │
-                            ▼
-                 Enterprise Knowledge Base
-                            │
-                            ▼
-          Intent + Entities + Department + Priority
-                            + Evidence
-                            │
-                            ▼
-              ┌───────────────────────────┐
-              │ Deterministic Policy     │
-              │ + Workflow Engine        │
-              └─────────────┬─────────────┘
-                            │
-                            ▼
-                 Dynamic Workflow Route
-                            │
-              ┌─────────────┼─────────────┐
-              ▼             ▼             ▼
-           Approval      Processing    Escalation
-              │             │             │
-              └─────────────┼─────────────┘
-                            ▼
-                    Workflow Completion
-                            │
-                            ▼
-                     Audit + Tracking
-                            │
-                            ▼
-                         Employee
-```
+For the most accurate behavior, always use the source code and configuration in the current `main` branch as the final source of truth.
 
 ---
 
-# Why KnowledgeOS Is Different
+# Contributors
 
-KnowledgeOS is not designed as only:
+KnowledgeOS is developed as a team-based academic project.
 
-```text
-Document Search
-```
-
-and it is not designed as only:
+Contributions should follow the repository's development workflow and preserve the separation between:
 
 ```text
-AI Chatbot
+Frontend
+   ↓
+Backend Business Logic
+   ↓
+AI / RAG Services
+   ↓
+Data + Knowledge Layer
 ```
 
-and it is not designed as only:
-
-```text
-Traditional Workflow Software
-```
-
-It combines the three concepts:
-
-```text
-Enterprise Knowledge
-        +
-AI Understanding
-        +
-Deterministic Workflow Automation
-        =
-KnowledgeOS
-```
-
-The key idea is:
-
-> **Use AI to understand and ground the request, use enterprise policies to make reliable business decisions, and use workflow automation to execute and track the process.**
+When adding functionality, keep authentication, authorization, policy evaluation, and workflow decisions on trusted backend services.
 
 ---
 
 # License
 
-This project is currently developed as an academic and research project.
+No explicit open-source license is currently defined in the repository.
 
-Add the project's final license information here if/when a specific open-source license is selected.
-
----
-
-# Repository
-
-GitHub repository:
-
-https://github.com/amityadav2321/KnowledgeOS
+Unless a license is added to the project, the repository should not be assumed to grant general permission to copy, modify, or redistribute the source code.
 
 ---
 
-## KnowledgeOS
+# Quick Start Summary
 
-**AI-Powered Enterprise Knowledge, RAG & Dynamic Workflow Automation Platform**
+For a quick local setup:
 
-```text
-Understand with AI.
-Ground with Knowledge.
-Decide with Policy.
-Automate with Workflows.
-Track with Auditability.
+```bash
+# 1. Clone
+git clone https://github.com/amityadav2321/KnowledgeOS.git
+cd KnowledgeOS
+
+# 2. Backend environment
+# Create backend/.env from backend/.env.example
+
+# 3. Frontend
+cd frontend
+pnpm install
+
+# 4. Backend — use another terminal
+cd ../backend
+pnpm install
+pnpm seed
+pnpm dev
+
+# 5. AI service — use another terminal
+cd ../ai-service
+python -m venv .venv
+
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+
+# macOS/Linux
+# source .venv/bin/activate
+
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+
+# 6. Frontend — use another terminal
+cd ../frontend
+pnpm dev
 ```
+
+Also make sure MongoDB and Ollama are running, and that the Ollama model is available:
+
+```bash
+ollama pull llama3.2:3b
+```
+
+Then open the Vite development URL shown in the frontend terminal.
+
+---
+
+## KnowledgeOS in One Sentence
+
+> **KnowledgeOS is an AI-assisted enterprise knowledge platform that uses local LLM intelligence and RAG to understand employee requests, while deterministic backend policies dynamically route and execute the correct organizational workflow with evidence and auditability.**
