@@ -3,66 +3,42 @@
 @import "tailwindcss";
 
 :root {
-  --color-ink: #112e3d;
-  --color-muted: #6b7d85;
-  --color-line: #dce7e7;
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
+  --color-line: #dbe5e7;
   --color-teal: #047d73;
-  --color-pale: #edf8f5;
-  --color-paper: #f7faf9;
+  --color-pale: #effaf7;
+  --color-paper: #f6f9fa;
 }
 
-html {
-  scroll-behavior: smooth;
-}
+html { scroll-behavior: smooth; }
 
 body {
   margin: 0;
   min-width: 320px;
-  background: var(--color-paper);
+  background:
+    radial-gradient(circle at 8% 0%, rgba(20, 184, 166, 0.06), transparent 25rem),
+    radial-gradient(circle at 92% 8%, rgba(34, 211, 238, 0.055), transparent 24rem),
+    var(--color-paper);
   color: var(--color-ink);
   font-family: "Manrope", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-button,
-a,
-input,
-textarea,
-select {
-  -webkit-tap-highlight-color: transparent;
-}
+button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 
-button,
-a {
+button, a {
   transition-property: color, background-color, border-color, opacity, transform, box-shadow;
   transition-duration: 180ms;
   transition-timing-function: ease-out;
 }
 
-::selection {
-  background: #bde9e2;
-  color: #0b3c38;
-}
+::selection { background: #bde9e2; color: #0b3c38; }
 
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { border-radius: 999px; background: #cbd8d8; }
+::-webkit-scrollbar-thumb:hover { background: #9fb5b5; }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: #cbd8d8;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #9fb5b5;
-}
-
-.font-mono {
-  font-family: "DM Mono", monospace;
-}
+.font-mono { font-family: "DM Mono", monospace; }
