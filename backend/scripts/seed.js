@@ -16,7 +16,7 @@ const accounts = [
   ['Kabir Finance Processor', 'finance.processor@knowledgeos.demo', 'financeprocessor123', 'Department Processor', 'FINANCE_PROCUREMENT'],
   ['Nisha Finance Head', 'finance.head@knowledgeos.demo', 'financehead123', 'Department Head', 'FINANCE_PROCUREMENT'],
   ['Arjun Facilities Processor', 'facilities.processor@knowledgeos.demo', 'facilitiesprocessor123', 'Department Processor', 'ADMINISTRATION_FACILITIES'],
-  ['Isha Facilities Head', 'facilities.head@knowledgeos.demo', 'facilities.head@knowledgeos.demo', 'Department Head', 'ADMINISTRATION_FACILITIES'],
+  ['Isha Facilities Head', 'facilities.head@knowledgeos.demo', 'facilitieshead123', 'Department Head', 'ADMINISTRATION_FACILITIES'],
   ['Ananya Knowledge Admin', 'knowledge@knowledgeos.demo', 'knowledge123', 'Knowledge Administrator', 'HR']
 ];
 
