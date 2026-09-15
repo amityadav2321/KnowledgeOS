@@ -6,6 +6,7 @@ from app.api.document_file_api import router as document_file_router
 from app.api.intelligence_api import router as intelligence_router
 from app.api.knowledge_api import router as knowledge_router
 from app.services.intelligence.request_extraction import infer_intent, classify_action_intent
+from app.services.rag.domain_guard import is_in_scope_question, out_of_scope_message
 from app.services.rag.local_generator import generate_local_answer
 from app.services.rag.query_optimizer import optimize_query
 
@@ -48,6 +49,38 @@ def health():
 def search(payload: SearchRequest):
     question = payload.question.strip()
 
+    # ------------------------------------------------------
+    # STRICT ORGANIZATIONAL DOMAIN GATE
+    # ------------------------------------------------------
+    # KnowledgeOS is not a general-purpose chatbot. Reject
+    # unrelated questions before Ollama is called at all.
+    if not is_in_scope_question(question):
+        intent = infer_intent(question)
+        action_kind = classify_action_intent(question)
+
+        return {
+            "answer": out_of_scope_message(),
+            "source": None,
+            "file": None,
+            "department": None,
+            "document_id": None,
+            "version": None,
+            "status": None,
+            "effective_date": None,
+            "review_date": None,
+            "related": [],
+            "score": 0,
+            "confidence": "Out of scope",
+            "sources": [],
+            "action_required": False,
+            "action_kind": action_kind,
+            "intent": intent,
+            "recommended_workflow": None,
+            "retrieval_query": None,
+            "retrieval_optimized": False,
+            "out_of_scope": True,
+        }
+
     # Ollama improves the retrieval query only. The original question remains
     # the source of truth for intent/action detection and UI recommendations.
     retrieval_query = optimize_query(question)
@@ -89,4 +122,5 @@ def search(payload: SearchRequest):
         "recommended_workflow": recommendation,
         "retrieval_query": retrieval_query,
         "retrieval_optimized": retrieval_query.lower() != question.lower(),
+        "out_of_scope": False,
     }
