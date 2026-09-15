@@ -1,61 +1,139 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, BookOpen, CheckCircle2, Clock3, Database, GitBranch, Search, Server, ShieldCheck, Sparkles, Users, Workflow, Wrench, XCircle } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Clock3, Database, FileCheck2, GitBranch, LockKeyhole, MessageSquareText, Server, ShieldCheck, Sparkles, Users, Workflow, Wrench } from "lucide-react";
+import { Link } from "react-router-dom";
 import Page from "../components/Page";
 import { apiRequest } from "../services/auth";
 
-const ACTIVE = new Set(["PENDING", "IN_PROGRESS", "Pending"]);
-const DONE = new Set(["COMPLETED", "APPROVED", "Approved"]);
-const REJECTED = new Set(["REJECTED", "Rejected"]);
 const DEPARTMENTS = {
-  HR: ["Human Resources", "People, leave, attendance and employee support", ["Leave Requests", "Work From Home", "Employee Support"]],
-  IT: ["Information Technology", "Devices, service requests and access management", ["IT Service", "Access Requests", "Device Support"]],
-  INFORMATION_SECURITY: ["Information Security", "Security incidents, sensitive access and escalation", ["Security Incidents", "Sensitive Access", "Security Escalations"]],
-  FINANCE_PROCUREMENT: ["Finance & Procurement", "Reimbursements, purchases and financial processing", ["Reimbursements", "Purchases", "Procurement Processing"]],
-  ADMINISTRATION_FACILITIES: ["Administration & Facilities", "Facilities, maintenance and workplace safety", ["Maintenance", "Facilities", "Safety Reports"]],
-};
-const ROLES = {
-  Employee: ["My Workspace", "Your requests, knowledge and personal workflow activity.", "personal", "Start a Request", Users],
-  "Reporting Manager": ["Manager Control Center", "Review and act on requests waiting for your approval.", "approval", "Approval Queue", CheckCircle2],
-  "Department Processor": ["Department Operations", "Process active work assigned to your department.", "processing", "Processing Queue", Wrench],
-  "Department Head": ["Department Command Center", "Oversee escalations, approvals and department workload.", "head", "Department Oversight", ShieldCheck],
-  "HR Administrator": ["HR Administration", "Manage HR operations and employee workflow activity.", "hr", "HR Operations", Users],
-  "Knowledge Administrator": ["Knowledge Governance", "Maintain enterprise knowledge quality, versions and retrieval readiness.", "knowledge", "Knowledge Repository", Database],
-  "System Administrator": ["System Operations", "Monitor the KnowledgeOS platform and enterprise workflow estate.", "system", "System Health", Server],
-  Manager: ["Manager Control Center", "Review and act on requests waiting for your approval.", "approval", "Approval Queue", CheckCircle2],
-  Administrator: ["Administration Center", "Oversee operational workflows and enterprise services.", "head", "Operations", ShieldCheck],
+  HR: { label: "Human Resources", description: "People operations, leave, attendance and employee support", workflows: ["Leave Requests", "Work From Home", "HR Processing"] },
+  IT: { label: "Information Technology", description: "IT services, devices and standard access management", workflows: ["IT Service", "Access Requests", "Device Support"] },
+  INFORMATION_SECURITY: { label: "Information Security", description: "Security incidents, sensitive access and escalation", workflows: ["Security Incidents", "Sensitive Access", "Security Escalations"] },
+  FINANCE_PROCUREMENT: { label: "Finance & Procurement", description: "Reimbursements, purchases and financial processing", workflows: ["Reimbursements", "Purchases", "Procurement Processing"] },
+  ADMINISTRATION_FACILITIES: { label: "Administration & Facilities", description: "Maintenance, workplace services and safety", workflows: ["Maintenance", "Facilities", "Safety Reports"] },
 };
 
-function roleVisible(request, user) {
+const ROLES = {
+  Employee: { title: "My Workspace", subtitle: "Your private view of knowledge, requests and personal workflow activity.", focus: "personal", primary: "My requests", icon: Users },
+  "Reporting Manager": { title: "Manager Control Center", subtitle: "Review requests from your reporting team and make accountable decisions.", focus: "manager", primary: "Approval queue", icon: CheckCircle2 },
+  "Department Processor": { title: "Department Operations", subtitle: "Process only active work that belongs to your department.", focus: "processor", primary: "Processing queue", icon: Wrench },
+  "Department Head": { title: "Department Command Center", subtitle: "Oversee department workload, escalations and decisions requiring leadership.", focus: "head", primary: "Department oversight", icon: ShieldCheck },
+  "HR Administrator": { title: "HR Administration", subtitle: "Manage HR workflow processing and employee-facing decisions.", focus: "hr", primary: "HR operations", icon: Users },
+  "Knowledge Administrator": { title: "Knowledge Governance", subtitle: "Maintain document quality, versions, indexing and enterprise knowledge readiness.", focus: "knowledge", primary: "Knowledge repository", icon: Database },
+  "System Administrator": { title: "System Operations", subtitle: "Monitor the complete KnowledgeOS platform, workflow estate and knowledge services.", focus: "system", primary: "Platform health", icon: Server },
+  Manager: { title: "Manager Control Center", subtitle: "Review requests from your reporting team and make accountable decisions.", focus: "manager", primary: "Approval queue", icon: CheckCircle2 },
+  Administrator: { title: "Operations Center", subtitle: "Oversee enterprise workflow activity and operational services.", focus: "system", primary: "Operations", icon: ShieldCheck },
+};
+
+function requesterName(request, user) {
+  if (user?.role === "Employee") return "You";
+  return request.createdBy?.name || request.employee?.name || "Employee";
+}
+
+function latestNote(request) {
+  return [...(request.stages || [])].reverse().find((stage) => stage.decisionNote)?.decisionNote || "";
+}
+
+function relevantToRole(request, user) {
   if (user?.role === "Employee") return String(request.createdBy?._id || request.createdBy) === String(user.id);
-  if (user?.role === "System Administrator") return true;
+  if (user?.role === "System Administrator" || user?.role === "Administrator") return true;
   const active = request.stages?.find((stage) => stage.status === "ACTIVE");
   if (!active) return false;
   if (["Reporting Manager", "Manager"].includes(user?.role)) return active.role === "Reporting Manager";
   if (user?.role === "Department Processor") return active.role === "Department Processor" && active.department === user.department;
   if (user?.role === "Department Head") return active.role === "Department Head" && active.department === user.department;
-  if (user?.role === "HR Administrator") return active.department === "HR";
+  if (user?.role === "HR Administrator") return active.role === "HR Administrator" && user.department === "HR";
   return false;
 }
 
 export default function DashboardPage({ user }) {
-  const [requests, setRequests] = useState([]); const [documents, setDocuments] = useState([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
-  useEffect(() => { let mounted=true; Promise.all([apiRequest("/requests"),apiRequest("/knowledge/documents")]).then(([r,d])=>{if(mounted){setRequests(r.requests||[]);setDocuments(d.documents||[]);}}).catch(e=>mounted&&setError(e.message||"Unable to load dashboard data.")).finally(()=>mounted&&setLoading(false)); return ()=>{mounted=false;}; },[]);
-  const visible=useMemo(()=>requests.filter(r=>roleVisible(r,user)),[requests,user]);
-  const metrics=useMemo(()=>({total:visible.length,active:visible.filter(r=>ACTIVE.has(r.status)).length,completed:visible.filter(r=>DONE.has(r.status)).length,rejected:visible.filter(r=>REJECTED.has(r.status)).length,actionable:visible.filter(r=>r.currentStage).length}),[visible]);
-  const [title,subtitle,focus,primary,Icon]=ROLES[user?.role]||ROLES.Employee;
-  const [deptLabel,deptDescription,deptWorkflows]=DEPARTMENTS[user?.department]||[user?.department||"Enterprise","Enterprise-wide KnowledgeOS operations",[]];
-  const uniqueDocs=new Set(documents.map(d=>d.document_id).filter(Boolean)).size;
-  const stats=focus==="knowledge"?[["Knowledge Assets",uniqueDocs,BookOpen],["Indexed Versions",documents.length,Database],["Departments",new Set(documents.map(d=>d.department).filter(Boolean)).size,GitBranch],["Repository","Ready",CheckCircle2]]:focus==="system"?[["Requests",metrics.total,Workflow],["Active Workflows",metrics.active,Activity],["Knowledge Assets",uniqueDocs,Database],["Platform","Operational",Server]]:[["Visible Requests",metrics.total,Workflow],["Action Required",metrics.actionable,Clock3],["Completed",metrics.completed,CheckCircle2],["Rejected",metrics.rejected,XCircle]];
-  const heading=focus==="personal"?"My Requests":focus==="approval"?"Approval Queue":focus==="processing"?`${deptLabel} Queue`:focus==="head"?"Department Oversight":focus==="hr"?"HR Operations":"Recent Activity";
-  return <Page title={title} intro={subtitle}><div className="space-y-8">
-    {error&&<div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</div>}
-    <section className="overflow-hidden rounded-3xl bg-slate-950 p-8 text-white shadow-xl"><div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between"><div><div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold"><Icon size={14}/>{user?.role||"Employee"}</div><h1 className="text-3xl font-extrabold">{user?.name?`Welcome back, ${user.name.split(" ")[0]}`:"Welcome to KnowledgeOS"}</h1><p className="mt-2 text-slate-300">{deptLabel} · {deptDescription}</p></div><div className="rounded-2xl border border-white/10 bg-white/5 px-5 py-4"><div className="text-xs uppercase tracking-widest text-slate-400">Primary focus</div><div className="mt-1 font-bold">{primary}</div></div></div></section>
-    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">{stats.map(([name,value,StatIcon])=><div key={name} className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-white"><StatIcon size={20}/></div><div className="mt-5 text-3xl font-extrabold">{loading?"…":value}</div><div className="mt-1 text-sm text-slate-500">{name}</div></div>)}</div>
-    <div className="grid gap-8 lg:grid-cols-[1.35fr_0.65fr]"><section className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm"><div className="mb-6 flex items-center justify-between"><div><h2 className="text-2xl font-bold">{heading}</h2><p className="mt-1 text-sm text-slate-500">{focus==="personal"?"Track requests you have submitted.":"Only requests relevant to your role and active responsibility are shown."}</p></div><Workflow className="text-emerald-600"/></div>{!visible.length?<div className="rounded-2xl bg-slate-50 p-10 text-center text-slate-500">No requests currently require attention.</div>:<div className="space-y-3">{visible.slice(0,6).map(r=><div key={r._id} className="rounded-2xl border border-slate-100 p-4 transition hover:border-emerald-200"><div className="flex flex-wrap items-start justify-between gap-3"><div><div className="font-semibold">{r.intent||r.requestType||"Workflow Request"}</div><div className="mt-1 text-sm text-slate-500">{r.rawRequest||r.reason}</div></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{r.status||"PENDING"}</span></div><div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-500"><span className="rounded-full bg-slate-50 px-3 py-1">{r.department||"Unassigned"}</span><span className="rounded-full bg-slate-50 px-3 py-1">{r.currentStage||"No active stage"}</span></div></div>)}</div>}</section>
-    <section className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm"><div className="mb-6 flex items-center gap-3"><ShieldCheck className="text-emerald-600"/><div><h2 className="text-xl font-bold">Department Context</h2><p className="text-xs text-slate-500">Your assigned operating domain</p></div></div><div className="rounded-2xl bg-slate-50 p-5"><div className="text-sm text-slate-500">Department</div><div className="mt-1 text-lg font-bold">{deptLabel}</div><div className="mt-3 text-sm text-slate-500">{deptDescription}</div></div>{deptWorkflows.length>0&&<div className="mt-5 space-y-2">{deptWorkflows.map(w=><div key={w} className="flex items-center gap-3 rounded-xl border border-slate-100 p-3 text-sm"><CheckCircle2 size={16} className="text-emerald-600"/>{w}</div>)}</div>}</section></div>
-    {focus==="personal"&&<section className="grid gap-5 md:grid-cols-3"><a href="/chat" className="rounded-3xl border border-emerald-200 bg-emerald-50 p-6"><Sparkles className="text-emerald-600"/><h3 className="mt-4 font-bold">Ask KnowledgeOS</h3><p className="mt-1 text-sm text-slate-600">Understand policies before starting a request.</p></a><a href="/requests" className="rounded-3xl border border-slate-200 bg-white p-6"><Workflow/><h3 className="mt-4 font-bold">Request Center</h3><p className="mt-1 text-sm text-slate-500">Create and track enterprise requests.</p></a><a href="/documents" className="rounded-3xl border border-slate-200 bg-white p-6"><BookOpen className="text-blue-600"/><h3 className="mt-4 font-bold">Knowledge Repository</h3><p className="mt-1 text-sm text-slate-500">Read policies and procedures.</p></a></section>}
-    {focus==="knowledge"&&<section className="rounded-3xl border border-indigo-100 bg-indigo-50 p-7"><div className="flex items-start gap-4"><Database className="text-indigo-600"/><div><h2 className="text-xl font-bold">Knowledge Governance</h2><p className="mt-1 text-sm text-slate-600">Upload governed PDFs, rebuild the index and review document quality signals.</p><a href="/documents" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white">Open Repository <Search size={16}/></a></div></div></section>}
-    {focus==="system"&&<section className="grid gap-5 md:grid-cols-3"><div className="rounded-3xl bg-emerald-50 p-6"><Server className="text-emerald-600"/><h3 className="mt-4 font-bold">Backend API</h3><p className="mt-1 text-sm text-slate-600">Authenticated operational API</p></div><div className="rounded-3xl bg-blue-50 p-6"><Database className="text-blue-600"/><h3 className="mt-4 font-bold">Knowledge Index</h3><p className="mt-1 text-sm text-slate-600">Indexed enterprise knowledge</p></div><div className="rounded-3xl bg-violet-50 p-6"><GitBranch className="text-violet-600"/><h3 className="mt-4 font-bold">Workflow Engine</h3><p className="mt-1 text-sm text-slate-600">Deterministic policy routing</p></div></section>}
-    <section className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm"><div className="flex items-center gap-3"><Activity className="text-emerald-600"/><div><h2 className="text-xl font-bold">Operational Summary</h2><p className="text-sm text-slate-500">Role-scoped KnowledgeOS activity.</p></div></div><div className="mt-6 grid gap-4 sm:grid-cols-3"><div className="rounded-2xl bg-slate-50 p-5"><Clock3 className="text-amber-600"/><div className="mt-3 text-2xl font-bold">{loading?"…":metrics.active}</div><div className="text-sm text-slate-500">Active</div></div><div className="rounded-2xl bg-slate-50 p-5"><CheckCircle2 className="text-emerald-600"/><div className="mt-3 text-2xl font-bold">{loading?"…":metrics.completed}</div><div className="text-sm text-slate-500">Completed</div></div><div className="rounded-2xl bg-slate-50 p-5"><AlertTriangle className="text-red-500"/><div className="mt-3 text-2xl font-bold">{loading?"…":metrics.rejected}</div><div className="text-sm text-slate-500">Rejected</div></div></div></section>
-  </div></Page>;
+  const [requests, setRequests] = useState([]);
+  const [documents, setDocuments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const config = ROLES[user?.role] || ROLES.Employee;
+  const Icon = config.icon;
+  const department = DEPARTMENTS[user?.department] || { label: user?.department || "Enterprise", description: "Enterprise KnowledgeOS operations", workflows: [] };
+
+  useEffect(() => {
+    let mounted = true;
+    const requestsNeeded = !["Knowledge Administrator"].includes(user?.role);
+    Promise.all([
+      requestsNeeded ? apiRequest("/requests") : Promise.resolve({ requests: [] }),
+      apiRequest("/knowledge/documents"),
+    ]).then(([requestData, documentData]) => {
+      if (!mounted) return;
+      setRequests(requestData.requests || []);
+      setDocuments(documentData.documents || []);
+    }).catch((err) => mounted && setError(err.message || "Unable to load dashboard data.")).finally(() => mounted && setLoading(false));
+    return () => { mounted = false; };
+  }, [user?.role]);
+
+  const visible = useMemo(() => requests.filter((request) => relevantToRole(request, user)), [requests, user]);
+  const metrics = useMemo(() => ({
+    total: visible.length,
+    active: visible.filter((request) => ["PENDING", "IN_PROGRESS"].includes(request.status)).length,
+    completed: visible.filter((request) => ["COMPLETED", "APPROVED"].includes(request.status)).length,
+    rejected: visible.filter((request) => request.status === "REJECTED").length,
+    actionable: visible.filter((request) => request.stages?.some((stage) => stage.status === "ACTIVE")).length,
+  }), [visible]);
+  const uniqueDocs = new Set(documents.map((document) => document.document_id).filter(Boolean)).size;
+
+  const stats = config.focus === "knowledge"
+    ? [["Knowledge Assets", uniqueDocs, BookOpen], ["Indexed Versions", documents.length, FileCheck2], ["Departments", new Set(documents.map((d) => d.department).filter(Boolean)).size, GitBranch], ["Repository", "Ready", CheckCircle2]]
+    : config.focus === "system"
+      ? [["Requests", metrics.total, Workflow], ["Active Workflows", metrics.active, Activity], ["Knowledge Assets", uniqueDocs, Database], ["Platform", "Operational", Server]]
+      : [["Visible Requests", metrics.total, Workflow], ["Action Required", metrics.actionable, Clock3], ["Completed", metrics.completed, CheckCircle2], ["Rejected", metrics.rejected, AlertTriangle]];
+
+  const heading = config.focus === "personal" ? "My Requests" : config.focus === "manager" ? "Team Approval Queue" : config.focus === "processor" ? `${department.label} Processing Queue` : config.focus === "head" ? `${department.label} Oversight` : config.focus === "hr" ? "HR Processing Queue" : config.focus === "knowledge" ? "Knowledge Health" : "Platform Activity";
+  const helper = config.focus === "personal" ? "Only your own requests are visible here." : config.focus === "knowledge" ? "Only knowledge-governance information is shown for this role." : "Only information relevant to this role and operating department is shown.";
+
+  return (
+    <Page title={config.title} intro={config.subtitle}>
+      <div className="space-y-8">
+        {error && <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+
+        <section className="relative overflow-hidden rounded-[2rem] bg-slate-950 p-7 text-white shadow-2xl sm:p-9">
+          <div className="absolute -right-24 -top-28 h-72 w-72 rounded-full bg-emerald-500/20 blur-3xl" />
+          <div className="absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-cyan-400/10 blur-3xl" />
+          <div className="relative flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-3xl">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-bold uppercase tracking-widest text-emerald-300"><Icon size={14} /> {user?.role || "Employee"}</div>
+              <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Welcome back, {user?.name?.split(" ")[0] || "there"}.</h2>
+              <p className="mt-3 text-sm leading-7 text-slate-300 sm:text-base">{department.label} <span className="text-slate-500">·</span> {department.description}</p>
+            </div>
+            <div className="min-w-[210px] rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur">
+              <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Primary workspace</div>
+              <div className="mt-2 text-lg font-bold">{config.primary}</div>
+              <div className="mt-1 text-xs text-slate-400">Role-scoped access</div>
+            </div>
+          </div>
+        </section>
+
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+          {stats.map(([label, value, StatIcon]) => <div key={label} className="group rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-950 text-white"><StatIcon size={19} /></div><div className="mt-5 text-3xl font-extrabold tracking-tight">{loading ? "…" : value}</div><div className="mt-1 text-sm text-slate-500">{label}</div></div>)}
+        </div>
+
+        {config.focus === "personal" && <section className="grid gap-5 md:grid-cols-3"><DashboardLink icon={Sparkles} title="Ask KnowledgeOS" text="Understand a policy before you act." href="/chat" /><DashboardLink icon={Workflow} title="Start a Request" text="Turn a need into a tracked workflow." href="/requests" /><DashboardLink icon={BookOpen} title="Knowledge Repository" text="Read governed policies and procedures." href="/documents" /></section>}
+
+        {config.focus === "knowledge" && <section className="rounded-3xl border border-indigo-100 bg-white p-7 shadow-sm"><div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-4"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><Database size={22} /></div><div><h2 className="text-xl font-bold">Knowledge governance</h2><p className="mt-1 max-w-xl text-sm leading-6 text-slate-500">Manage governed PDFs, indexing and document quality signals without exposing workflow operations that are outside your role.</p></div></div><Link to="/documents" className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white">Open Repository <ArrowRight size={16} /></Link></div></section>}
+
+        {config.focus === "system" && <section className="grid gap-5 md:grid-cols-3"><SystemCard icon={Server} title="Backend API" text="Authenticated application services" /><SystemCard icon={Database} title="Knowledge Index" text={`${uniqueDocs || "Enterprise"} governed knowledge assets`} /><SystemCard icon={LockKeyhole} title="Workflow Engine" text="Deterministic policy-controlled routing" /></section>}
+
+        <div className="grid gap-8 lg:grid-cols-[1.35fr_0.65fr]">
+          <section className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm">
+            <div className="mb-6 flex items-start justify-between gap-4"><div><h2 className="text-2xl font-bold">{heading}</h2><p className="mt-1 text-sm text-slate-500">{helper}</p></div><Activity className="text-emerald-600" /></div>
+            {visible.length === 0 ? <div className="rounded-2xl bg-slate-50 p-10 text-center"><CheckCircle2 className="mx-auto h-9 w-9 text-emerald-500" /><p className="mt-3 text-sm font-semibold text-slate-600">No requests currently require your attention.</p></div> : <div className="space-y-3">{visible.slice(0, 6).map((request) => { const active = request.stages?.find((stage) => stage.status === "ACTIVE"); const note = latestNote(request); return <Link key={request._id} to={`/requests/${request._id}`} className="block rounded-2xl border border-slate-100 p-4 transition hover:border-emerald-200 hover:shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-bold">{request.intent || request.requestType || "Workflow Request"}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold">{request.priority || "NORMAL"}</span></div><p className="mt-1 text-sm text-slate-500">{request.rawRequest || request.reason}</p></div><span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">{request.status}</span></div><div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500"><span><b className="text-slate-700">Requester:</b> {requesterName(request, user)}</span><span><b className="text-slate-700">Stage:</b> {active?.key || "Complete"}</span>{active && <span><b className="text-slate-700">Owner:</b> {active.role}</span>}</div>{note && <div className="mt-3 flex gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800"><MessageSquareText size={14} className="mt-0.5 shrink-0" /><span><b>Note:</b> {note}</span></div>}</Link>; })}</div>}
+          </section>
+
+          <section className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm"><div className="mb-5 flex items-center gap-3"><ShieldCheck className="text-emerald-600" /><div><h2 className="text-xl font-bold">Department scope</h2><p className="text-xs text-slate-500">Your operating context</p></div></div><div className="rounded-2xl bg-slate-50 p-5"><div className="text-xs font-bold uppercase tracking-widest text-slate-400">Department</div><div className="mt-2 text-lg font-extrabold">{department.label}</div><p className="mt-2 text-sm leading-6 text-slate-500">{department.description}</p></div>{department.workflows.length > 0 && <div className="mt-5 space-y-2">{department.workflows.map((workflow) => <div key={workflow} className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-3 text-sm"><CheckCircle2 size={16} className="text-emerald-600" />{workflow}</div>)}</div>}</section>
+        </div>
+
+        {config.focus !== "knowledge" && <section className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm"><div className="flex items-center gap-3"><Activity className="text-emerald-600" /><div><h2 className="text-xl font-bold">Operational Summary</h2><p className="text-sm text-slate-500">A compact view of activity available to your role.</p></div></div><div className="mt-6 grid gap-4 sm:grid-cols-3"><SummaryCard icon={Clock3} label="Active" value={loading ? "…" : metrics.active} /><SummaryCard icon={CheckCircle2} label="Completed" value={loading ? "…" : metrics.completed} /><SummaryCard icon={AlertTriangle} label="Rejected" value={loading ? "…" : metrics.rejected} /></div></section>}
+      </div>
+    </Page>
+  );
 }
+
+function DashboardLink({ icon: Icon, title, text, href }) { return <Link to={href} className="group rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:border-emerald-200 hover:shadow-xl"><Icon className="text-emerald-600" /><h3 className="mt-4 font-bold">{title}</h3><p className="mt-1 text-sm leading-6 text-slate-500">{text}</p><span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-slate-400 group-hover:text-emerald-600">Open <ArrowRight size={13} /></span></Link>; }
+function SystemCard({ icon: Icon, title, text }) { return <div className="rounded-3xl bg-slate-950 p-6 text-white shadow-lg"><Icon className="text-emerald-300" /><h3 className="mt-4 font-bold">{title}</h3><p className="mt-1 text-sm text-slate-400">{text}</p></div>; }
+function SummaryCard({ icon: Icon, label, value }) { return <div className="rounded-2xl bg-slate-50 p-5"><Icon className="text-slate-700" size={20} /><div className="mt-3 text-2xl font-extrabold">{value}</div><div className="text-sm text-slate-500">{label}</div></div>; }
