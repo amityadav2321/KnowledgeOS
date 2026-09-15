@@ -70,5 +70,7 @@ jobs:
           python-version: '3.11'
       - name: Compile application modules
         run: python -m compileall -q app
-      - name: Run deterministic request-intelligence tests
+      - name: Run request-intelligence tests
         run: python -m unittest tests/test_request_extraction.py
+      - name: Run governance tests
+        run: python -m unittest tests/test_governance.py
