@@ -1,11 +1,12 @@
 from pathlib import Path
 import base64
 import re
+from itertools import combinations
 
-from app.services.rag_handoff import prepare_chunks_for_rag
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.services.rag_handoff import prepare_chunks_for_rag
 from app.services.ingestion_pipeline import ingest_document
 from app.services.version_detector import group_by_document_id, analyze_version_group
 from app.services.conflict_detector import compare_versions
@@ -55,6 +56,130 @@ def safe_filename(filename: str) -> str:
     return name
 
 
+def title_key(value: str) -> str:
+    value = Path(str(value or "")).stem
+    value = re.sub(r"\bv?\d+(?:\.\d+)*\b", " ", value, flags=re.IGNORECASE)
+    value = re.sub(r"[_-]+", " ", value)
+    value = re.sub(r"[^a-zA-Z0-9 ]+", " ", value)
+    return re.sub(r"\s+", " ", value).strip().lower()
+
+
+def version_key(value: str) -> tuple[int, ...]:
+    match = re.search(r"(\d+(?:\.\d+)*)", str(value or ""))
+    return tuple(int(part) for part in match.group(1).split(".")) if match else (0,)
+
+
+def scan_governance() -> list[dict]:
+    """Scan the repository for duplicate names, versions and content conflicts."""
+    records = []
+    for pdf in sorted(ROOT.rglob("*.pdf")):
+        try:
+            result = ingest_document(pdf)
+            document = result["document"].copy()
+            document["source_file"] = pdf.name
+            document["department"] = document.get("department") or next(
+                (key for key, folder in DEPARTMENT_FOLDERS.items() if folder.lower() == pdf.parent.name.lower()),
+                None,
+            )
+            document["text"] = " ".join(chunk.get("text", "") for chunk in result["chunks"])
+            records.append(document)
+        except Exception as error:
+            print(f"Governance scan skipped {pdf.name}: {error}")
+
+    alerts = []
+    seen_pairs = set()
+
+    by_filename = {}
+    for record in records:
+        key = (record.get("department"), str(record.get("source_file", "")).lower())
+        by_filename.setdefault(key, []).append(record)
+
+    for (department, filename), items in by_filename.items():
+        if len(items) > 1:
+            alerts.append({
+                "type": "duplicate_filename",
+                "severity": "warning",
+                "department": department,
+                "title": items[0].get("title") or filename,
+                "message": f"Multiple copies use the filename '{filename}' in this department.",
+                "versions": sorted({str(item.get("version") or "Unknown") for item in items}, key=version_key),
+                "files": [item.get("source_file") for item in items],
+            })
+
+    groups = {}
+    for record in records:
+        document_id = record.get("document_id")
+        if document_id:
+            groups.setdefault((str(document_id).strip().lower(), record.get("department")), []).append(record)
+
+    for (document_id, department), items in groups.items():
+        versions = sorted(items, key=lambda item: version_key(item.get("version")), reverse=True)
+        version_values = [str(item.get("version") or "Unknown") for item in versions]
+        active = [item for item in versions if str(item.get("status", "")).lower() == "active"]
+        if len(versions) > 1:
+            alerts.append({
+                "type": "multiple_versions",
+                "severity": "warning",
+                "department": department,
+                "document_id": versions[0].get("document_id"),
+                "title": versions[0].get("title") or versions[0].get("source_file"),
+                "message": f"{len(versions)} versions of this document are present: {', '.join(version_values)}.",
+                "versions": version_values,
+                "files": [item.get("source_file") for item in versions],
+                "active_versions": [str(item.get("version")) for item in active],
+            })
+        if len(active) > 1:
+            alerts.append({
+                "type": "multiple_active_versions",
+                "severity": "critical",
+                "department": department,
+                "document_id": versions[0].get("document_id"),
+                "title": versions[0].get("title") or versions[0].get("source_file"),
+                "message": "Multiple versions are marked Active. Review which policy should govern retrieval.",
+                "versions": [str(item.get("version")) for item in active],
+                "files": [item.get("source_file") for item in active],
+            })
+
+        for first, second in combinations(versions, 2):
+            pair = (first.get("source_file"), second.get("source_file"))
+            if pair in seen_pairs:
+                continue
+            seen_pairs.add(pair)
+            comparison = compare_versions(first, second)
+            if comparison.get("content_changed"):
+                alerts.append({
+                    "type": "content_conflict",
+                    "severity": "warning",
+                    "department": department,
+                    "document_id": versions[0].get("document_id"),
+                    "title": versions[0].get("title") or versions[0].get("source_file"),
+                    "message": f"Content differs between versions {comparison.get('version_1')} and {comparison.get('version_2')}; review the change before relying on it.",
+                    "versions": [comparison.get("version_1"), comparison.get("version_2")],
+                    "similarity": comparison.get("similarity"),
+                    "files": [first.get("source_file"), second.get("source_file")],
+                })
+
+    by_title = {}
+    for record in records:
+        key = (record.get("department"), title_key(record.get("title") or record.get("source_file")))
+        if key[1]:
+            by_title.setdefault(key, []).append(record)
+    for (department, key), items in by_title.items():
+        ids = {str(item.get("document_id")) for item in items if item.get("document_id")}
+        if len(items) > 1 and len(ids) > 1:
+            alerts.append({
+                "type": "similar_document_name",
+                "severity": "warning",
+                "department": department,
+                "title": items[0].get("title") or items[0].get("source_file"),
+                "message": "Multiple documents have the same normalized title but different document IDs. Verify that they are intentionally separate documents.",
+                "files": [item.get("source_file") for item in items],
+                "document_ids": sorted(ids),
+            })
+
+    return alerts
+
+
 @router.post("/upload")
 def upload_document(payload: DocumentUpload):
     filename = safe_filename(payload.filename)
@@ -63,21 +188,22 @@ def upload_document(payload: DocumentUpload):
     if not folder_name:
         raise HTTPException(status_code=400, detail="Select a valid document department")
 
+    destination_dir = ROOT / folder_name
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    destination = destination_dir / filename
+    if destination.exists():
+        raise HTTPException(status_code=409, detail=f"A document named '{filename}' already exists in {department}. Rename the file or review the existing version first.")
+
     try:
         content = base64.b64decode(payload.content_base64, validate=True)
     except Exception as error:
         raise HTTPException(status_code=400, detail="Invalid base64 document content") from error
-
     if not content.startswith(b"%PDF"):
         raise HTTPException(status_code=400, detail="Uploaded file is not a valid PDF")
     if len(content) > 20 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="PDF must be 20 MB or smaller")
 
-    destination_dir = ROOT / folder_name
-    destination_dir.mkdir(parents=True, exist_ok=True)
-    destination = destination_dir / filename
     destination.write_bytes(content)
-
     try:
         ingestion = ingest_document(destination)
         index = rebuild_vector_store()
@@ -85,13 +211,18 @@ def upload_document(payload: DocumentUpload):
         destination.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=f"Document could not be indexed: {error}") from error
 
+    alerts = scan_governance()
+    document = ingestion["document"]
+    document_title = document.get("title") or Path(filename).stem
+    related_alerts = [alert for alert in alerts if filename in (alert.get("files") or []) or alert.get("title") == document_title]
     return {
         "message": "Document uploaded and indexed successfully",
         "department": department,
-        "document": ingestion["document"],
+        "document": document,
         "source_file": ingestion["source_file"],
         "chunk_count": ingestion["chunk_count"],
         "index": index,
+        "governance_alerts": related_alerts,
     }
 
 
@@ -102,24 +233,16 @@ def delete_document(file_name: str, department: str):
     folder_name = DEPARTMENT_FOLDERS.get(normalized_department)
     if not folder_name:
         raise HTTPException(status_code=400, detail="Invalid document department")
-
     target = (ROOT / folder_name / clean_name).resolve()
     department_root = (ROOT / folder_name).resolve()
     if department_root not in target.parents or not target.is_file():
         raise HTTPException(status_code=404, detail="Document not found in the selected department")
-
     target.unlink()
     try:
         index = rebuild_vector_store()
     except Exception as error:
         raise HTTPException(status_code=500, detail=f"Document deleted, but index rebuild failed: {error}") from error
-
-    return {
-        "message": "Document deleted successfully",
-        "source_file": clean_name,
-        "department": normalized_department,
-        "index": index,
-    }
+    return {"message": "Document deleted successfully", "source_file": clean_name, "department": normalized_department, "index": index}
 
 
 @router.post("/reindex")
@@ -128,6 +251,17 @@ def reindex_knowledge_base():
         return {"message": "Knowledge index rebuilt", "index": rebuild_vector_store()}
     except Exception as error:
         raise HTTPException(status_code=500, detail=str(error)) from error
+
+
+@router.get("/governance")
+def get_governance():
+    alerts = scan_governance()
+    return {
+        "alert_count": len(alerts),
+        "critical_count": sum(alert["severity"] == "critical" for alert in alerts),
+        "warning_count": sum(alert["severity"] == "warning" for alert in alerts),
+        "alerts": alerts,
+    }
 
 
 @router.get("/document")
@@ -190,7 +324,19 @@ def get_documents():
     for pdf in ROOT.rglob("*.pdf"):
         try:
             result = ingest_document(pdf)
-            documents.append({"document_id": result["document"].get("document_id"), "title": result["document"].get("title"), "department": result["document"].get("department"), "document_type": result["document"].get("document_type"), "version": result["document"].get("version"), "status": result["document"].get("status"), "effective_date": result["document"].get("effective_date"), "review_date": result["document"].get("review_date"), "owner": result["document"].get("owner"), "source_file": result["source_file"]})
+            document = result["document"]
+            documents.append({
+                "document_id": document.get("document_id"),
+                "title": document.get("title") or Path(pdf.name).stem,
+                "department": document.get("department"),
+                "document_type": document.get("document_type"),
+                "version": document.get("version"),
+                "status": document.get("status"),
+                "effective_date": document.get("effective_date"),
+                "review_date": document.get("review_date"),
+                "owner": document.get("owner"),
+                "source_file": result["source_file"],
+            })
         except Exception as error:
             print(f"Failed to process {pdf.name}: {error}")
     return {"total_documents": len(documents), "documents": documents}
