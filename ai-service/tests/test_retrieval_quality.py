@@ -2,13 +2,13 @@ import sys
 import types
 import unittest
 
-# Retriever imports NumPy and SentenceTransformer, but these unit tests exercise
-# only deterministic scoring helpers. Stub the heavy runtime modules so CI can
-# validate the retrieval logic without downloading a model.
 numpy_stub = types.ModuleType("numpy")
 sys.modules.setdefault("numpy", numpy_stub)
 transformers_stub = types.ModuleType("sentence_transformers")
-transformers_stub.SentenceTransformer = type("SentenceTransformer", (), {})
+class SentenceTransformerStub:
+    def __init__(self, *args, **kwargs):
+        pass
+transformers_stub.SentenceTransformer = SentenceTransformerStub
 sys.modules.setdefault("sentence_transformers", transformers_stub)
 
 from app.services.rag.retriever import calculate_score, question_type
@@ -34,5 +34,4 @@ class RetrievalQualityTests(unittest.TestCase):
         self.assertGreater(score["score"], 0.35)
 
 
-if __name__ == "__main__":
-    unittest.main()
+if __name__ == "__main__": unittest.main()
