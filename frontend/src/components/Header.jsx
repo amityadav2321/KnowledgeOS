@@ -1,14 +1,5 @@
-import {
-  FileText,
-  MessageSquare,
-  Workflow,
-  LayoutDashboard,
-  LogOut,
-  ShieldCheck,
-} from "lucide-react";
-
+import { FileText, LayoutDashboard, LogOut, MessageSquare, Workflow } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-
 import { can, signOut } from "../services/auth";
 import KnowledgeOSLogo from "./KnowledgeOSLogo";
 
@@ -24,67 +15,34 @@ export default function Header({ user, onLogout }) {
   const location = useLocation();
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/90 backdrop-blur-md">
-      <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-6">
-        <Link
-          to="/"
-          className="flex items-center gap-3 text-xl font-extrabold text-slate-900"
-        >
+    <header className="kos-header sticky top-0 z-50">
+      <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <Link to="/" className="shrink-0 transition-transform hover:scale-[1.02]">
           <KnowledgeOSLogo />
         </Link>
 
-        <nav className="hidden items-center gap-2 md:flex">
-          {links
-            .filter(([, permission]) =>
-              can(user, permission)
-            )
-            .map(
-              ([href, , label, Icon]) => (
-                <Link
-                  key={href}
-                  to={href}
-                  className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-300 ${
-                    location.pathname === href
-                      ? "bg-teal-50 text-teal-700"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  <Icon size={16} />
-
-                  {label}
-                </Link>
-              )
-            )}
+        <nav className="hidden items-center gap-1.5 md:flex">
+          {links.filter(([, permission]) => can(user, permission)).map(([href, , label, Icon]) => {
+            const active = href === "/" ? location.pathname === "/" : location.pathname.startsWith(href);
+            return (
+              <Link key={href} to={href} className={`kos-nav-link ${active ? "is-active" : ""}`}>
+                <Icon size={15} />
+                {label}
+              </Link>
+            );
+          })}
         </nav>
 
-        <div className="flex items-center gap-4">
-          <div className="hidden items-center gap-3 rounded-2xl border border-slate-200 px-4 py-2 sm:flex">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-100">
-              <ShieldCheck
-                size={18}
-                className="text-teal-700"
-              />
-            </div>
-
-            <div>
-              <p className="text-sm font-bold text-slate-900">
-                {user.name}
-              </p>
-
-              <p className="text-xs text-slate-500">
-                {user.role} · {user.department}
-              </p>
+        <div className="flex items-center gap-2">
+          <div className="hidden max-w-[230px] items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.045] px-3 py-2 sm:flex">
+            <div className="kos-avatar">{(user?.name || "U").slice(0, 1).toUpperCase()}</div>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-extrabold text-slate-100">{user?.name}</p>
+              <p className="truncate text-[10px] font-medium text-slate-400">{user?.role}{user?.department ? ` · ${user.department}` : ""}</p>
             </div>
           </div>
-
-          <button
-            onClick={() => {
-              signOut();
-              onLogout();
-            }}
-            className="rounded-xl border border-slate-200 p-3 text-slate-500 transition-all duration-300 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-          >
-            <LogOut size={18} />
+          <button type="button" onClick={() => { signOut(); onLogout(); }} className="kos-icon-button" aria-label="Sign out">
+            <LogOut size={17} />
           </button>
         </div>
       </div>
