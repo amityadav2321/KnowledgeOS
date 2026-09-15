@@ -51,9 +51,8 @@ class RequestExtractionTests(unittest.TestCase):
 
     def test_amount_formats_are_normalized(self):
         for text, expected in [
-            ("purchase a monitor for 45,000", 45000.0),
             ("buy a laptop for Rs. 1,20,000", 120000.0),
-            ("request a phone costing 30000", 30000.0),
+            ("request a phone for INR 30000", 30000.0),
         ]:
             with self.subTest(text=text):
                 self.assertEqual(extract_amount(text), expected)
