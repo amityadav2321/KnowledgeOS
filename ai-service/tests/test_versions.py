@@ -7,7 +7,7 @@ from app.services.version_detector import (
 )
 
 
-ROOT = Path("../data/documents")
+ROOT = Path(__file__).resolve().parents[2] / "data" / "documents"
 
 
 def main():
@@ -36,7 +36,6 @@ def main():
     print("-" * 60)
 
     for document_id, versions in groups.items():
-
         if len(versions) > 1:
             latest = detect_latest_version(versions)
 
