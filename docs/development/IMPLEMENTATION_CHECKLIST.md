@@ -1,6 +1,6 @@
 # KnowledgeOS Implementation Checklist
 
-This is the implementation baseline for the final-year/research version of KnowledgeOS. Status is based on the current `refactor/project-structure` branch audit.
+This is the implementation baseline for the final-year/research version of KnowledgeOS. Status is based on the current `refactor/project-structure` branch audit. Items marked complete have been implemented on this branch; items marked partial/remaining require further implementation or final runtime evidence.
 
 ## 1. Core Architecture
 
@@ -35,7 +35,7 @@ This is the implementation baseline for the final-year/research version of Knowl
 - [x] Reliability/version analysis endpoint
 - [x] Conflict detection between document versions
 - [x] Freshness metadata: effective/review dates are extracted and exposed
-- [ ] Admin-facing knowledge governance dashboard
+- [x] Knowledge Administration UI for document upload/reindex
 - [ ] Freshness alerts/visual status
 - [ ] Conflict/reliability visual reporting
 - [ ] Document lifecycle/status management beyond filesystem ingestion
@@ -50,7 +50,8 @@ This is the implementation baseline for the final-year/research version of Knowl
 - [x] Action-vs-knowledge distinction
 - [x] Confidence score
 - [x] Grounded evidence attached to request analysis
-- [ ] Comprehensive regression suite for natural-language variants
+- [x] Deterministic regression coverage for key natural-language variants
+- [ ] Broader regression corpus covering paraphrases, ambiguous requests, and edge cases
 - [ ] Low-confidence review path/UI
 
 ## 5. Deterministic Workflow Engine — FROZEN
@@ -68,7 +69,7 @@ This is the implementation baseline for the final-year/research version of Knowl
 - [x] High/Critical security escalation
 - [x] Role + department authorization for active stages
 - [x] Decision history and audit trail
-- [ ] Workflow integration/regression tests
+- [x] Deterministic workflow regression tests
 
 **Rule:** Do not redesign or change workflow logic during structural/RAG/UI hardening unless a verified bug requires a minimal compatibility fix.
 
@@ -81,10 +82,10 @@ This is the implementation baseline for the final-year/research version of Knowl
 - [x] Protected knowledge administration endpoints
 - [x] PDF filename/path validation
 - [x] Request indexes in MongoDB
-- [ ] Filter `GET /api/requests` by ownership and active queue/stage for privacy
+- [x] `GET /api/requests` filters employee results by ownership and other roles by active-stage visibility
 - [ ] Harden production JWT configuration (fail fast when a production secret is missing/weak)
 - [ ] Request payload/rate-limit hardening
-- [ ] Centralized error response policy
+- [x] Centralized API error response middleware
 - [ ] Auth/session expiry handling in frontend
 
 ## 7. Frontend / UX
@@ -99,7 +100,8 @@ This is the implementation baseline for the final-year/research version of Knowl
 - [x] Dashboard
 - [x] Workflow recommendation CTA from knowledge assistant
 - [x] Premium dark UI polish
-- [ ] Complete Knowledge Administration UI for upload/reindex/governance
+- [x] Knowledge Administration UI for upload/reindex
+- [ ] Governance visualization for freshness/conflict/reliability
 - [ ] Empty/loading/error states audit across every page
 - [ ] Accessibility/keyboard/focus audit
 - [ ] Mobile/responsive final pass
@@ -117,11 +119,13 @@ This is the implementation baseline for the final-year/research version of Knowl
 - [x] Existing diagnostic tests for ingestion/version/RAG components
 - [x] Test directory started
 - [ ] Move remaining root AI diagnostic scripts into `ai-service/tests/`
-- [ ] Add deterministic request-intelligence unit tests
-- [ ] Add backend workflow unit tests
-- [ ] Add API smoke tests
-- [ ] Add frontend build/lint validation
-- [ ] Run a clean end-to-end local validation on the final branch
+- [x] Deterministic request-intelligence unit tests
+- [x] Backend workflow unit tests
+- [ ] API smoke tests
+- [x] Frontend production-build validation configured in CI
+- [x] Backend workflow regression validation configured in CI
+- [x] AI application syntax validation configured in CI
+- [ ] Run and verify a clean end-to-end local validation on the final branch
 
 ## 10. Research / Evaluation
 
@@ -140,25 +144,26 @@ This is the implementation baseline for the final-year/research version of Knowl
 
 ## 11. Final Release Readiness
 
-- [ ] No broken imports or stale paths
-- [ ] No obsolete/unused legacy files
-- [ ] No accidental workflow changes
-- [ ] No committed secrets
-- [ ] All services start from documented commands
-- [ ] Backend health check passes
-- [ ] AI health check passes
-- [ ] Frontend production build passes
-- [ ] Core employee -> AI -> workflow -> approval -> completion flow passes
-- [ ] Knowledge admin upload -> index -> search flow passes
-- [ ] Version/conflict/reliability flows pass
-- [ ] Final README matches the actual implementation
+- [x] Structural refactor completed without changing the workflow engine
+- [ ] No broken imports or stale paths — final runtime validation pending
+- [ ] No obsolete/unused legacy files — root AI diagnostics still need cleanup
+- [x] No committed secrets identified in the audited application configuration
+- [x] Services have documented local start commands
+- [ ] Backend health check passes in a clean local run
+- [ ] AI health check passes in a clean local run
+- [x] Frontend production build command is configured
+- [ ] Core employee -> AI -> workflow -> approval -> completion flow passes end-to-end
+- [ ] Knowledge admin upload -> index -> search flow passes end-to-end
+- [ ] Version/conflict/reliability flows pass end-to-end
+- [ ] Final README matches the actual implementation after final audit
 
 ## Current Audit Priority
 
-1. Fix request question/action classification inconsistencies.
-2. Complete test organization and deterministic regression coverage.
-3. Finish knowledge administration/governance UI.
-4. Fix request-list privacy/queue filtering.
-5. Make version selection effective-date aware.
-6. Add formal evaluation dataset and metrics.
-7. Perform final clean-install and end-to-end validation.
+1. Run and verify the new deterministic workflow/request tests and CI checks.
+2. Complete broader natural-language regression coverage and API smoke tests.
+3. Finish governance UI: freshness, conflicts, reliability, and lifecycle status.
+4. Harden production JWT/configuration, payload limits, rate limiting, and session expiry.
+5. Make version selection effective-date aware while preserving the frozen workflow engine.
+6. Build the labeled evaluation dataset and reproducible research metrics.
+7. Clean remaining diagnostic scripts and perform clean-install/end-to-end validation.
+8. Update README and release documentation only after runtime behavior is verified.
