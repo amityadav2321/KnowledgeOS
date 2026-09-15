@@ -16,6 +16,10 @@ function departmentLabel(value) {
   return DEPARTMENT_OPTIONS.find((item) => item.value === value)?.label || value || "General";
 }
 
+function displayTitle(document) {
+  return document?.title || document?.source_file || "Untitled knowledge document";
+}
+
 export default function DocumentsPage({ user }) {
   const [documents, setDocuments] = useState([]);
   const [query, setQuery] = useState("");
@@ -51,7 +55,7 @@ export default function DocumentsPage({ user }) {
   const shown = useMemo(() => {
     const term = query.trim().toLowerCase();
     return documents.filter((d) => {
-      const haystack = `${d.title || ""} ${d.document_id || ""} ${d.document_type || ""}`.toLowerCase();
+      const haystack = `${displayTitle(d)} ${d.document_id || ""} ${d.document_type || ""} ${d.source_file || ""}`.toLowerCase();
       return (dept === "All" || d.department === dept) && haystack.includes(term);
     });
   }, [documents, dept, query]);
@@ -62,7 +66,7 @@ export default function DocumentsPage({ user }) {
     try {
       setOpening(filename); setError(""); setNotice("");
       const url = await fetchProtectedPdf(`/knowledge/file/${encodeURIComponent(filename)}`);
-      setViewer({ url, title: document.title || filename, filename });
+      setViewer({ url, title: displayTitle(document), filename });
     } catch (err) { setError(err.message || "Unable to open this document."); }
     finally { setOpening(""); }
   }
@@ -107,7 +111,8 @@ export default function DocumentsPage({ user }) {
         method: "POST",
         body: JSON.stringify({ filename: file.name, content_base64: btoa(binary), department: uploadDepartment }),
       });
-      setNotice(`${result.document?.title || file.name} added to ${departmentLabel(uploadDepartment)} and indexed.`);
+      const uploadedTitle = result.document?.title || file.name;
+      setNotice(`${uploadedTitle} added to ${departmentLabel(uploadDepartment)} and indexed.`);
       setDept(uploadDepartment);
       await fetchDocuments();
     } catch (err) { setError(err.message || "Document upload failed."); }
@@ -117,16 +122,17 @@ export default function DocumentsPage({ user }) {
   async function deleteDocument(document) {
     const filename = document.source_file;
     if (!filename) return setError("This document does not have a valid source file.");
-    const label = document.title || filename;
-    if (!window.confirm(`Delete "${label}" from ${departmentLabel(document.department)}?\n\nThe file will be removed from the knowledge repository and the RAG index will be rebuilt.`)) return;
+    const label = displayTitle(document);
+    const department = document.department || "";
+    if (!department) return setError(`Cannot safely delete ${label} because its department is missing.`);
+    if (!window.confirm(`Delete "${label}" from ${departmentLabel(department)}?\n\nThe file will be removed from the knowledge repository and the RAG index will be rebuilt.`)) return;
 
     try {
       setDeleting(filename); setError(""); setNotice("");
-      await apiRequest("/knowledge/document", {
-        method: "DELETE",
-        body: JSON.stringify({ file_name: filename, department: document.department }),
-      });
+      const params = new URLSearchParams({ file_name: filename, department });
+      await apiRequest(`/knowledge/document?${params.toString()}`, { method: "DELETE" });
       setNotice(`${label} was deleted from the knowledge repository.`);
+      if (viewer?.filename === filename) closeViewer();
       await fetchDocuments();
     } catch (err) { setError(err.message || "Document deletion failed."); }
     finally { setDeleting(""); }
@@ -201,14 +207,14 @@ export default function DocumentsPage({ user }) {
 
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {shown.map((d) => (
-                <article key={`${d.document_id}-${d.version}-${d.source_file}`} className="kos-surface group rounded-[1.75rem] p-5 transition duration-300 hover:-translate-y-1 hover:border-emerald-400/20 hover:shadow-[0_24px_55px_rgba(0,0,0,.28)]">
+                <article key={`${d.document_id || d.source_file}-${d.version || "1.0"}-${d.source_file}`} className="kos-surface group rounded-[1.75rem] p-5 transition duration-300 hover:-translate-y-1 hover:border-emerald-400/20 hover:shadow-[0_24px_55px_rgba(0,0,0,.28)]">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-300"><FileText size={20} /></div>
                     <span className="max-w-[72%] truncate rounded-full border border-white/[0.08] bg-[#0d1626] px-2.5 py-1 text-[10px] font-bold text-[#93a2ba]">{departmentLabel(d.department)}</span>
                   </div>
-                  <h3 className="mt-5 line-clamp-2 text-lg font-extrabold text-white">{d.title}</h3>
-                  <p className="mt-1 text-[11px] text-slate-500">{d.document_id} · v{d.version}</p>
-                  <div className="mt-4 flex flex-wrap gap-2 text-[10px] font-bold text-slate-400"><span className="rounded-lg bg-white/[0.045] px-2.5 py-1">{d.document_type || "Policy"}</span><span className="rounded-lg bg-emerald-400/10 px-2.5 py-1 text-emerald-300">{d.status || "Active"}</span></div>
+                  <h3 className="mt-5 line-clamp-2 text-lg font-extrabold text-white">{displayTitle(d)}</h3>
+                  <p className="mt-1 text-[11px] text-slate-500">{d.document_id || d.source_file} · v{d.version || "1.0"}</p>
+                  <div className="mt-4 flex flex-wrap gap-2 text-[10px] font-bold text-slate-400"><span className="rounded-lg bg-white/[0.045] px-2.5 py-1">{d.document_type || "General"}</span><span className="rounded-lg bg-emerald-400/10 px-2.5 py-1 text-emerald-300">{d.status || "Active"}</span></div>
                   <div className="mt-5 grid grid-cols-2 gap-2 text-[11px] text-slate-500"><div><span className="block text-slate-600">Owner</span>{d.owner || "—"}</div><div><span className="block text-slate-600">Effective</span>{d.effective_date || "—"}</div></div>
                   <div className="mt-5 grid grid-cols-[1fr_auto] gap-2">
                     <button type="button" onClick={() => readDocument(d)} disabled={opening === d.source_file || deleting === d.source_file} className="kos-primary-button w-full justify-center disabled:opacity-60">{opening === d.source_file ? <Loader2 size={16} className="animate-spin" /> : <BookOpen size={16} />}{opening === d.source_file ? "Opening…" : "Read document"}</button>
