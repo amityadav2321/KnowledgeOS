@@ -7,6 +7,7 @@ from app.api.intelligence_api import router as intelligence_router
 from app.api.knowledge_api import router as knowledge_router
 from app.services.intelligence.request_extraction import infer_intent, classify_action_intent
 from app.services.rag.local_generator import generate_local_answer
+from app.services.rag.query_optimizer import optimize_query
 
 
 app = FastAPI(
@@ -46,20 +47,32 @@ def health():
 @app.post("/search")
 def search(payload: SearchRequest):
     question = payload.question.strip()
-    result = generate_local_answer(question, top_k=max(1, min(payload.top_k, 10)))
+
+    # Ollama improves the retrieval query only. The original question remains
+    # the source of truth for intent/action detection and UI recommendations.
+    retrieval_query = optimize_query(question)
+    result = generate_local_answer(
+        retrieval_query,
+        top_k=max(1, min(payload.top_k, 10)),
+    )
+
     sources = result.get("sources") or []
     best = sources[0] if sources else {}
     intent = infer_intent(question)
     action_kind = classify_action_intent(question)
     action_required = action_kind in {"ACTION_REQUEST", "ACTION_HOW_TO"}
     recommendation = None
+
     if action_required and intent:
-        recommendation = {"id": intent, "label": f"Start {intent.replace('_REQUEST', '').replace('_', ' ').title()} Request"}
+        recommendation = {
+            "id": intent,
+            "label": f"Start {intent.replace('_REQUEST', '').replace('_', ' ').title()} Request",
+        }
 
     return {
         "answer": result.get("answer", ""),
         "source": best.get("title"),
-        "file": best.get("source_file"),
+        "file": best.get("source_file") or best.get("file"),
         "department": best.get("department"),
         "document_id": best.get("document_id"),
         "version": best.get("version"),
@@ -74,4 +87,6 @@ def search(payload: SearchRequest):
         "action_kind": action_kind,
         "intent": intent,
         "recommended_workflow": recommendation,
+        "retrieval_query": retrieval_query,
+        "retrieval_optimized": retrieval_query.lower() != question.lower(),
     }
