@@ -185,7 +185,17 @@ export default function DocumentsPage({ user }) {
             </div>
             <div className="flex flex-wrap gap-2">
               {departments.map((d) => (
-                <button type="button" key={d} onClick={() => setDept(d)} className={`rounded-xl px-3 py-2 text-xs font-extrabold ${dept === d ? "bg-[#35e6bd] text-[#041019] shadow-[0_8px_25px_rgba(53,230,189,.16)]" : "border border-white/[0.08] bg-[#0d1626] text-[#91a0b8] hover:border-[#35e6bd]/20 hover:text-white"}`}>
+                <button
+  type="button"
+  key={d}
+  onClick={() => setDept(d)}
+  className={`rounded-xl px-3 py-2 text-xs font-extrabold transition-colors ${
+    dept === d
+      ? "bg-[#35e6bd] text-[#041019] shadow-[0_8px_25px_rgba(53,230,189,.16)]"
+      : "border border-white/[0.08] bg-[#0d1626] text-[#91a0b8] hover:border-emerald-700 hover:bg-[#35e6bd]/10 hover:text-emerald-700"
+  }`}
+>
+ 
                   {departmentLabel(d)}
                 </button>
               ))}
