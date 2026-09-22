@@ -471,6 +471,8 @@ def build_context(
                 "Unknown"
             ),
 
+            "file": result.get("file") or result.get("source_file"),
+
             "version": result.get(
                 "version",
                 "Unknown"
@@ -539,6 +541,8 @@ def build_context(
                 "department": item[
                     "department"
                 ],
+
+                "file": item.get("file") or item.get("source_file"),
 
                 "version": item[
                     "version"
@@ -679,6 +683,8 @@ Content:
             "department": item[
                 "department"
             ],
+
+            "file": item.get("file") or item.get("source_file"),
 
             "version": item[
                 "version"
