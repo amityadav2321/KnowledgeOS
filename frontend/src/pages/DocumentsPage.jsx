@@ -4,6 +4,7 @@ import Page from "../components/Page";
 import { apiRequest, fetchProtectedPdf, openProtectedPdf } from "../services/auth";
 
 const ADMIN_ROLES = ["Knowledge Administrator", "System Administrator"];
+const PAGE_SIZE = 12;
 const DEPARTMENT_OPTIONS = [
   { value: "HR", label: "Human Resources" },
   { value: "IT", label: "Information Technology" },
@@ -22,6 +23,7 @@ function displayTitle(document) {
 
 export default function DocumentsPage({ user }) {
   const [documents, setDocuments] = useState([]);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [query, setQuery] = useState("");
   const [dept, setDept] = useState("All");
   const [loading, setLoading] = useState(true);
@@ -59,6 +61,9 @@ export default function DocumentsPage({ user }) {
       return (dept === "All" || d.department === dept) && haystack.includes(term);
     });
   }, [documents, dept, query]);
+  const visibleDocuments = shown.slice(0, visibleCount);
+
+  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [dept, query]);
 
   async function readDocument(document) {
     const filename = document.source_file;
@@ -216,7 +221,7 @@ export default function DocumentsPage({ user }) {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {shown.map((d) => (
+              {visibleDocuments.map((d) => (
                 <article key={`${d.document_id || d.source_file}-${d.version || "1.0"}-${d.source_file}`} className="kos-surface group rounded-[1.75rem] p-5 transition duration-300 hover:-translate-y-1 hover:border-emerald-400/20 hover:shadow-[0_24px_55px_rgba(0,0,0,.28)]">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-300"><FileText size={20} /></div>
@@ -234,6 +239,7 @@ export default function DocumentsPage({ user }) {
                 </article>
               ))}
             </div>
+            {visibleCount < shown.length && <div className="flex justify-center"><button type="button" onClick={() => setVisibleCount((count) => Math.min(count + PAGE_SIZE, shown.length))} className="kos-secondary-button">Load More</button></div>}
             {!shown.length && <div className="kos-surface rounded-3xl p-12 text-center"><FileText className="mx-auto mb-3 text-slate-500" /><h3 className="font-extrabold">No matching knowledge</h3><p className="mt-1 text-sm text-slate-500">Try another search or department.</p></div>}
           </>
         )}

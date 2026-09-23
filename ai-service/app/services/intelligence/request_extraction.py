@@ -13,6 +13,7 @@ INTENT_PATTERNS = {
     "IT_SERVICE_REQUEST": [
         r"\b(?:it support|service desk|technical support|computer not working|laptop not working|device not working|system not working|software issue|hardware issue|printer not working)\b",
         r"\b(?:request|raise|report|need|want)\b.*\b(?:it support|technical support|service desk|hardware support|software support)\b",
+        r"\b(?:request|raise|report|need|want)\b.*\b(?:hardware|equipment|device|peripheral)\b",
     ],
     "PURCHASE_REQUEST": [
         r"\b(?:purchase|buy|procure|order)\b",

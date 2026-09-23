@@ -2,6 +2,7 @@ import re
 from typing import Any
 
 from app.services.rag.context_builder import build_context
+from app.services.intelligence.llm_provider import generate_with_fallback
 
 
 # ==========================================================
@@ -17,6 +18,38 @@ def normalize(text: Any) -> str:
         " ",
         str(text or "")
     ).strip()
+
+
+def strip_non_answer_sections(text: Any) -> str:
+    """Remove reference catalogs and retrieval/debug fields from answer text."""
+    value = str(text or "")
+    for marker in (
+        r"related authoritative document references",
+        r"related document references",
+        r"candidate sources",
+        r"retrieved sources",
+        r"source metadata",
+        r"retrieval metadata",
+        r"evidence excerpts",
+        r"internal retrieval list",
+    ):
+        value = re.sub(
+            rf"(?is)\b{marker}\b.*?(?=\b\d{{1,2}}\s*[.)]\s+[A-Z]|$)",
+            " ",
+            value,
+        )
+    value = re.sub(
+        r"(?<!\w)(?:(?:[A-Z][A-Za-z/&,-]*|and|of|for|the)\s+){2,10}(?:\([^)]*\)\s*)?(?=(?:When|If|During|Upon|For|To)\s+[A-Z]|(?:Employees?|Finance|Managers?|Users?)\s+(?:must|should|may|can|will|are|have|is)\b)",
+        "",
+        value,
+    )
+    value = re.sub(
+        r"(?im)^\s*(?:EVIDENCE\s+\d+|Document ID|Title|Department|Version|Status|Effective Date|Review Date|Relevance Score|Content)\s*:\s*.*$",
+        " ",
+        value,
+    )
+    value = re.sub(r"[\x7f\uFFFD]+", " ", value)
+    return normalize(value)
 
 
 def tokenize(text: Any) -> set[str]:
@@ -143,6 +176,9 @@ def question_type(question: str) -> str:
 def question_intent(question: str) -> str:
 
     q = normalize(question).lower()
+
+    if "classif" in q and ("document" in q or "confidentiality" in q):
+        return "document_classifications"
 
     # ------------------------------------------------------
     # Leave intents
@@ -454,6 +490,14 @@ def extract_answer(
 
     combined = " ".join(texts)
     lower = combined.lower()
+
+    if intent == "document_classifications":
+        categories = find_text_containing(
+            selected,
+            ["Public:", "Internal Use Only:", "Restricted / Confidential:"],
+        )
+        if len(categories) >= 3:
+            return "Document classifications include: " + " ".join(categories[:3])
 
     # ======================================================
     # PROBATION CASUAL LEAVE
@@ -1241,6 +1285,17 @@ def generic_answer(
             text
         ):
 
+            # PDF extraction sometimes flattens section headings into the
+            # following sentence (for example, "...Mandatory Fields Employees
+            # must..."). Drop a title-cased heading when a complete sentence
+            # clearly starts immediately after it.
+            sentence_start = re.search(
+                r"\b(?:Employees?|Finance|Managers?|Users?|The company|The employee|All employees)\s+(?:must|should|may|can|will|are|have|is)\b",
+                sentence,
+            )
+            if sentence_start and sentence_start.start() > 0 and sentence[:sentence_start.start()].strip().istitle():
+                sentence = sentence[sentence_start.start():]
+
             score = sentence_score(
                 question,
                 sentence,
@@ -1275,7 +1330,7 @@ def generic_answer(
         seen.add(key)
         result.append(sentence)
 
-        if len(result) >= 3:
+        if len(result) >= 2:
             break
 
     return " ".join(result)
@@ -1345,7 +1400,8 @@ def clean_sources(
 
 def generate_local_answer(
     question: str,
-    top_k: int = 5
+    top_k: int = 5,
+    retrieval_query: str | None = None,
 ):
 
     question = normalize(
@@ -1366,7 +1422,7 @@ def generate_local_answer(
     try:
 
         rag_data = build_context(
-            question,
+            retrieval_query or question,
             top_k=top_k
         )
 
@@ -1430,12 +1486,30 @@ def generate_local_answer(
         limit=6
     )
 
+    if question_intent(question) == "document_classifications":
+        category_evidence = [
+            item for item in evidence_items
+            if any(label in normalize(item.get("text", "")).lower() for label in (
+                "public:", "internal use only:", "restricted / confidential:",
+            ))
+        ]
+        if category_evidence:
+            selected = category_evidence
+
+    # Keep metadata catalogs out of the answer context while preserving the
+    # original records separately for source attribution and display.
+    answer_evidence = []
+    for item in selected:
+        cleaned_text = strip_non_answer_sections(item.get("text", ""))
+        if cleaned_text:
+            answer_evidence.append({**item, "text": cleaned_text})
+
     # ------------------------------------------------------
     # Relevance gate
     # ------------------------------------------------------
 
     if not evidence_is_relevant(
-        selected,
+        answer_evidence,
         question
     ):
 
@@ -1456,10 +1530,35 @@ def generate_local_answer(
     # Generic sentence ranking is only the fallback.
     # ------------------------------------------------------
 
-    answer = extract_answer(
-        question,
-        selected
+    # Ground generation in the retrieved excerpts. Keep the deterministic
+    # extractive path as an offline fallback when no model is reachable.
+    evidence_context = "\n\n".join(
+        f"[{index}] {normalize(item.get('text', ''))}"
+        for index, item in enumerate(answer_evidence, 1)
     )
+    answer = ""
+    answer_provider = "extractive-fallback"
+    if question_intent(question) == "document_classifications":
+        answer = extract_answer(question, answer_evidence)
+        answer_provider = "extractive-structured"
+    else:
+        try:
+            answer, answer_provider = generate_with_fallback(
+                "You are KnowledgeOS, an enterprise policy assistant. Answer the user's question "
+                "using only the supplied evidence. Answer every part of the question. If asked for a "
+                "list or set of categories, include every item stated in the relevant evidence. Cite "
+                "evidence inline as [1], [2]. If the evidence does not answer the question, say so "
+                "clearly. Distinguish versions and dates when they matter. Never invent policy details. "
+                "Keep the answer concise and direct.",
+                f"Question: {question}\n\nEvidence excerpts:\n{evidence_context}",
+            )
+        except Exception:
+            pass
+
+    # Deterministic extraction is retained for environments without a running
+    # local model and as a final guard if model output is empty.
+    if not normalize(answer):
+        answer = extract_answer(question, answer_evidence)
 
     # ------------------------------------------------------
     # Generic fallback
@@ -1469,8 +1568,10 @@ def generate_local_answer(
 
         answer = generic_answer(
             question,
-            selected
+            answer_evidence
         )
+
+    answer = strip_non_answer_sections(answer)
 
     # ------------------------------------------------------
     # Final safety check
@@ -1491,9 +1592,38 @@ def generate_local_answer(
     # Clean sources
     # ------------------------------------------------------
 
-    cleaned_sources = clean_sources(
-        sources
-    )
+    # Attribute the response only to excerpts passed to the answer generator.
+    selected_sources = []
+    answer_lower = normalize(answer).lower()
+    answer_words = tokenize(answer_lower)
+    query_words = question_keywords(question)
+    citations = {int(value) for value in re.findall(r"\[(\d+)\]", answer)}
+    for position, item in enumerate(answer_evidence, 1):
+        source_file = item.get("source_file") or item.get("file")
+        document_id = item.get("document_id")
+        excerpt_words = tokenize(item.get("text", ""))
+        answer_overlap = len(answer_words & excerpt_words) / max(len(answer_words), 1)
+        title_words = tokenize(item.get("title") or item.get("source") or "")
+        title_match = len(query_words & title_words) / max(len(query_words), 1)
+        answer_title_match = len(answer_words & title_words) / max(len(title_words), 1)
+        attribution = answer_overlap + (0.5 * title_match) + (0.35 * answer_title_match) + (2 if position in citations else 0)
+        selected_sources.append({
+            "document_id": document_id,
+            "title": item.get("title") or item.get("source"),
+            "department": item.get("department"),
+            "file": source_file,
+            "source_file": source_file,
+            "version": item.get("version"),
+            "status": item.get("status"),
+            "effective_date": item.get("effective_date"),
+            "review_date": item.get("review_date"),
+            "score": round(float(item.get("source_rank_score", item.get("evidence_score", item.get("score", 0))) or 0), 4),
+            "_answer_attribution": attribution,
+        })
+    selected_sources.sort(key=lambda source: source["_answer_attribution"], reverse=True)
+    for source in selected_sources:
+        source.pop("_answer_attribution", None)
+    cleaned_sources = clean_sources(selected_sources)
 
     # ------------------------------------------------------
     # Final response
@@ -1505,5 +1635,6 @@ def generate_local_answer(
             "knowledge repository:\n\n"
             + answer
         ),
-        "sources": cleaned_sources
+        "sources": cleaned_sources,
+        "answer_provider": answer_provider,
     }

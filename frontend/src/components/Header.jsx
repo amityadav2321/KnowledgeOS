@@ -35,8 +35,10 @@ export default function Header({ user, onLogout }) {
             <div className="kos-avatar">{(user?.name || "U").slice(0, 1).toUpperCase()}</div>
             <div className="min-w-0"><p className="truncate text-xs font-extrabold text-slate-900">{user?.name}</p><p className="truncate text-[10px] font-medium text-slate-500">{user?.role}{user?.department ? ` · ${user.department}` : ""}</p></div>
           </div>
+          <button type="button" onClick={() => setOpen((value) => !value)} className="kos-icon-button md:hidden" aria-label={open ? "Close navigation" : "Open navigation"} aria-expanded={open}>
+            {open ? <X size={18} /> : <Menu size={18} />}
+          </button>
           <button type="button" onClick={logout} className="kos-icon-button" aria-label="Sign out"><LogOut size={17} /></button>
-          
         </div>
       </div>
 

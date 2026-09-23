@@ -11,3 +11,11 @@
 [class*="bg-slate-900"]{background:#f1f6f5!important}
 [class*="bg-slate-950"]{background:#173b37!important}
 article.kos-surface [class*="text-white"]{color:#102322!important}
+.kos-dark-panel [class*="text-slate-300"]{color:#d5e7e3!important}
+.kos-dark-panel [class*="text-slate-400"],.kos-dark-panel [class*="text-slate-500"]{color:#b5cbc6!important}
+.kos-dark-panel [class*="text-slate-200"]{color:#e4f1ee!important}
+.kos-dark-panel [class*="text-emerald-200"],.kos-dark-panel [class*="text-emerald-300"],.kos-dark-panel [class*="text-cyan-300"]{color:#73e3c5!important}
+.kos-chat-hero [class*="text-emerald-200"],.kos-chat-hero [class*="text-emerald-300"]{color:#73e3c5!important}
+.kos-chat-hero [class*="text-slate-400"]{color:#c0d0ce!important}
+.kos-surface [class*="bg-[#0d1626]"]{background:#f2f8f6!important}
+.kos-surface [class*="text-[#91a0b8]"],.kos-surface [class*="text-[#93a2ba]"]{color:#476360!important}

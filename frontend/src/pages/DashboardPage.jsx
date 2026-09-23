@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Clock3, Da
 import { Link } from "react-router-dom";
 import Page from "../components/Page";
 import { apiRequest } from "../services/auth";
+import { displayLabel } from "../utils/displayLabel";
 
 const DEPARTMENTS = {
   HR: { label: "Human Resources", description: "People operations, leave, attendance and employee support", workflows: ["Leave Requests", "Work From Home", "HR Processing"] },
@@ -47,6 +48,7 @@ function relevantToRole(request, user) {
 
 export default function DashboardPage({ user }) {
   const [requests, setRequests] = useState([]);
+  const [requestSummary, setRequestSummary] = useState({ total: 0, active: 0, actionable: 0, completed: 0, rejected: 0 });
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -63,19 +65,14 @@ export default function DashboardPage({ user }) {
     ]).then(([requestData, documentData]) => {
       if (!mounted) return;
       setRequests(requestData.requests || []);
+      setRequestSummary(requestData.summary || { total: 0, active: 0, actionable: 0, completed: 0, rejected: 0 });
       setDocuments(documentData.documents || []);
     }).catch((err) => mounted && setError(err.message || "Unable to load dashboard data.")).finally(() => mounted && setLoading(false));
     return () => { mounted = false; };
   }, [user?.role]);
 
   const visible = useMemo(() => requests.filter((request) => relevantToRole(request, user)), [requests, user]);
-  const metrics = useMemo(() => ({
-    total: visible.length,
-    active: visible.filter((request) => ["PENDING", "IN_PROGRESS"].includes(request.status)).length,
-    completed: visible.filter((request) => ["COMPLETED", "APPROVED"].includes(request.status)).length,
-    rejected: visible.filter((request) => request.status === "REJECTED").length,
-    actionable: visible.filter((request) => request.stages?.some((stage) => stage.status === "ACTIVE")).length,
-  }), [visible]);
+  const metrics = requestSummary;
   const uniqueDocs = new Set(documents.map((document) => document.document_id).filter(Boolean)).size;
 
   const stats = config.focus === "knowledge"
@@ -92,7 +89,7 @@ export default function DashboardPage({ user }) {
       <div className="space-y-8">
         {error && <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
-        <section className="relative overflow-hidden rounded-[2rem] bg-slate-950 p-7 text-white shadow-2xl sm:p-9">
+        <section className="kos-dark-panel relative overflow-hidden rounded-[2rem] bg-slate-950 p-7 text-white shadow-2xl sm:p-9">
           <div className="absolute -right-24 -top-28 h-72 w-72 rounded-full bg-emerald-500/20 blur-3xl" />
           <div className="absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-cyan-400/10 blur-3xl" />
           <div className="relative flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
@@ -110,7 +107,7 @@ export default function DashboardPage({ user }) {
         </section>
 
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-          {stats.map(([label, value, StatIcon]) => <div key={label} className="group rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-950 text-white"><StatIcon size={19} /></div><div className="mt-5 text-3xl font-extrabold tracking-tight">{loading ? "…" : value}</div><div className="mt-1 text-sm text-slate-500">{label}</div></div>)}
+          {stats.map(([label, value, StatIcon]) => <div key={label} className="kos-surface group rounded-3xl p-5 transition hover:-translate-y-1 hover:shadow-xl sm:p-6"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><StatIcon size={19} /></div><div className="mt-5 text-3xl font-extrabold tracking-tight">{loading ? "…" : value}</div><div className="mt-1 text-sm font-medium text-slate-500">{label}</div></div>)}
         </div>
 
         {config.focus === "personal" && <section className="grid gap-5 md:grid-cols-3"><DashboardLink icon={Sparkles} title="Ask KnowledgeOS" text="Understand a policy before you act." href="/chat" /><DashboardLink icon={Workflow} title="Start a Request" text="Turn a need into a tracked workflow." href="/requests" /><DashboardLink icon={BookOpen} title="Knowledge Repository" text="Read governed policies and procedures." href="/documents" /></section>}
@@ -122,7 +119,7 @@ export default function DashboardPage({ user }) {
         <div className="grid gap-8 lg:grid-cols-[1.35fr_0.65fr]">
           <section className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm">
             <div className="mb-6 flex items-start justify-between gap-4"><div><h2 className="text-2xl font-bold">{heading}</h2><p className="mt-1 text-sm text-slate-500">{helper}</p></div><Activity className="text-emerald-600" /></div>
-            {visible.length === 0 ? <div className="rounded-2xl bg-slate-50 p-10 text-center"><CheckCircle2 className="mx-auto h-9 w-9 text-emerald-500" /><p className="mt-3 text-sm font-semibold text-slate-600">No requests currently require your attention.</p></div> : <div className="space-y-3">{visible.slice(0, 6).map((request) => { const active = request.stages?.find((stage) => stage.status === "ACTIVE"); const note = latestNote(request); return <Link key={request._id} to={`/requests/${request._id}`} className="block rounded-2xl border border-slate-100 p-4 transition hover:border-emerald-200 hover:shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-bold">{request.intent || request.requestType || "Workflow Request"}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold">{request.priority || "NORMAL"}</span></div><p className="mt-1 text-sm text-slate-500">{request.rawRequest || request.reason}</p></div><span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">{request.status}</span></div><div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500"><span><b className="text-slate-700">Requester:</b> {requesterName(request, user)}</span><span><b className="text-slate-700">Stage:</b> {active?.key || "Complete"}</span>{active && <span><b className="text-slate-700">Owner:</b> {active.role}</span>}</div>{note && <div className="mt-3 flex gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800"><MessageSquareText size={14} className="mt-0.5 shrink-0" /><span><b>Note:</b> {note}</span></div>}</Link>; })}</div>}
+            {visible.length === 0 ? <div className="rounded-2xl bg-slate-50 p-10 text-center"><CheckCircle2 className="mx-auto h-9 w-9 text-emerald-500" /><p className="mt-3 text-sm font-semibold text-slate-600">No requests currently require your attention.</p></div> : <div className="space-y-3">{visible.slice(0, 6).map((request) => { const active = request.stages?.find((stage) => stage.status === "ACTIVE"); const note = latestNote(request); return <Link key={request._id} to={`/requests/${request._id}`} className="block rounded-2xl border border-slate-100 p-4 transition hover:border-emerald-200 hover:shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-bold">{displayLabel(request.intent || request.requestType || "Workflow Request")}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold">{displayLabel(request.priority || "NORMAL")}</span></div><p className="mt-1 text-sm text-slate-500">{request.rawRequest || request.reason}</p></div><span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">{displayLabel(request.status)}</span></div><div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500"><span><b className="text-slate-700">Requester:</b> {requesterName(request, user)}</span><span><b className="text-slate-700">Stage:</b> {displayLabel(active?.key || "Complete")}</span>{active && <span><b className="text-slate-700">Owner:</b> {active.role}</span>}</div>{note && <div className="mt-3 flex gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800"><MessageSquareText size={14} className="mt-0.5 shrink-0" /><span><b>Note:</b> {note}</span></div>}</Link>; })}</div>}
           </section>
 
           <section className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm"><div className="mb-5 flex items-center gap-3"><ShieldCheck className="text-emerald-600" /><div><h2 className="text-xl font-bold">Department scope</h2><p className="text-xs text-slate-500">Your operating context</p></div></div><div className="rounded-2xl bg-slate-50 p-5"><div className="text-xs font-bold uppercase tracking-widest text-slate-400">Department</div><div className="mt-2 text-lg font-extrabold">{department.label}</div><p className="mt-2 text-sm leading-6 text-slate-500">{department.description}</p></div>{department.workflows.length > 0 && <div className="mt-5 space-y-2">{department.workflows.map((workflow) => <div key={workflow} className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-3 text-sm"><CheckCircle2 size={16} className="text-emerald-600" />{workflow}</div>)}</div>}</section>

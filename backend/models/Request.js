@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
+import { REQUEST_STATUS, WORKFLOW_STAGE_STATUS } from '../constants/requestStates.js';
 
 const requestSchema = new mongoose.Schema(
   {
@@ -168,14 +169,8 @@ const requestSchema = new mongoose.Schema(
 
           status: {
             type: String,
-            enum: [
-              'PENDING',
-              'ACTIVE',
-              'COMPLETED',
-              'SKIPPED',
-              'REJECTED'
-            ],
-            default: 'PENDING'
+            enum: Object.values(WORKFLOW_STAGE_STATUS),
+            default: WORKFLOW_STAGE_STATUS.PENDING
           },
 
           assignedTo: {
@@ -223,15 +218,8 @@ const requestSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: [
-        'PENDING',
-        'IN_PROGRESS',
-        'APPROVED',
-        'REJECTED',
-        'COMPLETED',
-        'CANCELLED'
-      ],
-      default: 'PENDING'
+      enum: Object.values(REQUEST_STATUS),
+      default: REQUEST_STATUS.PENDING
     },
 
     /*

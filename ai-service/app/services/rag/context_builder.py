@@ -265,7 +265,6 @@ def evidence_score(question, text, parent_score):
         question,
         text
     )
-
     phrase = phrase_relevance(
         question,
         text
@@ -273,18 +272,45 @@ def evidence_score(question, text, parent_score):
 
     semantic = max(
         0.0,
-        min(
-            float(parent_score),
-            1.0
-        )
+        min(float(parent_score), 1.0)
     )
 
-    return (
-        lexical * 0.55
-        + phrase * 0.20
-        + semantic * 0.25
-    )
+    return lexical * 0.55 + phrase * 0.20 + semantic * 0.25
 
+
+def source_rank_score(question, item, evidence_value):
+    """Fuse chunk retrieval and sentence relevance with bounded metadata signals."""
+    query = normalize(question).lower()
+    text = normalize(item.get("text", "")).lower()
+    rank = 0.65 * float(item.get("score", 0)) + 0.35 * evidence_value
+    document_type = normalize(item.get("document_type", "")).lower()
+
+    # Authority is query-dependent: rules and entitlements lean toward
+    # policies; explicit process/procedure queries can still favor an SOP.
+    rule_intent = bool(re.search(
+        r"\b(policy|rule|entitlement|benefit|allowance|leave|how many|how much|eligible|entitled)\b",
+        query,
+    ))
+    procedure_intent = bool(re.search(
+        r"\b(process|procedure|steps?|workflow|probation|confirmation|how do i|how can i)\b",
+        query,
+    ))
+    if rule_intent and not procedure_intent and "policy" in document_type:
+        rank += 0.07
+    elif procedure_intent and "sop" in document_type:
+        rank += 0.05
+
+    # An explicitly scoped passage should not answer a broader question
+    # unless that scope is also present in the question.
+    scope_markers = ("probation", "probationary", "contractor", "intern", "temporary")
+    for marker in scope_markers:
+        if marker in text and marker not in query:
+            rank -= 0.06
+            break
+
+    if normalize(item.get("status", "")).lower() == "active":
+        rank += 0.015
+    return max(0.0, rank)
 
 # ==========================================================
 # RESULT DEDUPLICATION
@@ -488,6 +514,8 @@ def build_context(
                 "Unknown"
             ),
 
+            "document_type": result.get("document_type", ""),
+
             "text": text,
 
             "score": float(
@@ -524,6 +552,17 @@ def build_context(
                 item["score"]
             )
 
+            # Classification questions usually ask for a complete set, while
+            # each bullet may have little lexical overlap with the question.
+            # Keep every explicit category bullet as evidence so generation
+            # cannot silently omit the low-overlap members of that set.
+            if "classif" in question.lower() or "confidentiality" in question.lower():
+                piece_lower = piece.lower()
+                if any(label in piece_lower for label in (
+                    "public:", "internal use only:", "restricted / confidential:",
+                )):
+                    score = max(score, 2.0)
+
             evidence_items.append({
 
                 "source_index": source_index,
@@ -555,6 +594,8 @@ def build_context(
                 "effective_date": item[
                     "effective_date"
                 ],
+
+                "document_type": item.get("document_type", ""),
 
                 "text": piece,
 
@@ -600,14 +641,18 @@ def build_context(
         relevant_evidence
     )
 
+    for item in relevant_evidence:
+        item["source_rank_score"] = source_rank_score(
+            question, item, item["evidence_score"]
+        )
+
     # ======================================================
     # SORT BY EVIDENCE RELEVANCE
     # ======================================================
 
     relevant_evidence.sort(
-        key=lambda item:
-            item["evidence_score"],
-        reverse=True
+        key=lambda item: (item["source_rank_score"], item["evidence_score"]),
+        reverse=True,
     )
 
     # ======================================================
@@ -652,25 +697,10 @@ Content:
     # BUILD SOURCES
     # ======================================================
 
-    sources = []
-
-    seen_sources = set()
-
+    source_map = {}
     for item in relevant_evidence:
-
-        key = (
-            item["document_id"],
-            item["version"]
-        )
-
-        if key in seen_sources:
-            continue
-
-        seen_sources.add(
-            key
-        )
-
-        sources.append({
+        key = (item["document_id"], item["version"])
+        candidate = {
 
             "document_id": item[
                 "document_id"
@@ -698,11 +728,12 @@ Content:
                 "effective_date"
             ],
 
-            "score": round(
-                item["evidence_score"],
-                4
-            )
-        })
+            "score": round(item["source_rank_score"], 4),
+        }
+        if key not in source_map or candidate["score"] > source_map[key]["score"]:
+            source_map[key] = candidate
+
+    sources = sorted(source_map.values(), key=lambda source: source["score"], reverse=True)
 
     # ======================================================
     # FINAL RESULT

@@ -6,7 +6,8 @@ from fastapi.responses import FileResponse
 
 router = APIRouter(prefix="/knowledge", tags=["Knowledge Documents"])
 # Match the ingestion/retrieval corpus at the repository root.
-ROOT = Path(__file__).resolve().parents[3] / "data" / "documents"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+ROOTS = (PROJECT_ROOT / "documents", PROJECT_ROOT / "data" / "documents")
 
 
 @router.get("/file/{file_name:path}")
@@ -20,17 +21,18 @@ def get_document_file(file_name: str):
     #   /knowledge/file/report.pdf
     #   /knowledge/file/Finance/report.pdf
     # The second form is preferred when the caller knows the relative path.
-    root = ROOT.resolve()
-    candidate = (root / requested).resolve()
-    if root not in candidate.parents or not candidate.is_file():
-        # Existing metadata historically exposes only pdf.name. Fall back to a
-        # recursive basename lookup so old indexed documents remain readable.
+    candidate = None
+    for root_path in ROOTS:
+        root = root_path.resolve()
+        possible = (root / requested).resolve()
+        if root in possible.parents and possible.is_file():
+            candidate = possible
+            break
+    if candidate is None:
         basename = Path(requested).name
-        matches = [path for path in root.rglob("*.pdf") if path.name == basename]
+        matches = [path for root in ROOTS if root.exists() for path in root.rglob("*.pdf") if path.name == basename]
         if not matches:
             raise HTTPException(status_code=404, detail="Document not found")
         candidate = matches[0].resolve()
-        if root not in candidate.parents or not candidate.is_file():
-            raise HTTPException(status_code=404, detail="Document not found")
 
     return FileResponse(candidate, media_type="application/pdf", filename=candidate.name)

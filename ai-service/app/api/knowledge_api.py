@@ -13,7 +13,16 @@ from app.services.conflict_detector import compare_versions
 from app.services.rag.vector_store_manager import rebuild_vector_store
 
 router = APIRouter(prefix="/knowledge", tags=["Knowledge Intelligence"])
-ROOT = Path(__file__).resolve().parents[3] / "data" / "documents"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+ROOT = PROJECT_ROOT / "documents"
+LEGACY_ROOT = PROJECT_ROOT / "data" / "documents"
+
+
+def iter_pdfs():
+    return sorted(
+        {pdf.resolve() for root in (ROOT, LEGACY_ROOT) if root.exists() for pdf in root.rglob("*.pdf")},
+        key=lambda path: str(path).lower(),
+    )
 
 DEPARTMENT_FOLDERS = {
     "HR": "HR",
@@ -72,7 +81,7 @@ def version_key(value: str) -> tuple[int, ...]:
 def scan_governance() -> list[dict]:
     """Scan the repository for duplicate names, versions and content conflicts."""
     records = []
-    for pdf in sorted(ROOT.rglob("*.pdf")):
+    for pdf in iter_pdfs():
         try:
             result = ingest_document(pdf)
             document = result["document"].copy()
@@ -266,7 +275,7 @@ def get_governance():
 
 @router.get("/document")
 def get_document(file_name: str):
-    matching_files = list(ROOT.rglob(file_name))
+    matching_files = [pdf for pdf in iter_pdfs() if pdf.name == file_name]
     if not matching_files:
         raise HTTPException(status_code=404, detail="Document not found")
     result = ingest_document(matching_files[0])
@@ -276,7 +285,7 @@ def get_document(file_name: str):
 @router.get("/reliability")
 def get_reliability(document_id: str):
     documents = []
-    for pdf in ROOT.rglob("*.pdf"):
+    for pdf in iter_pdfs():
         result = ingest_document(pdf)
         document = result["document"].copy()
         document["source_file"] = pdf.name
@@ -291,7 +300,7 @@ def get_reliability(document_id: str):
 @router.get("/conflict")
 def get_conflict(document_id: str, version_1: str, version_2: str):
     documents = []
-    for pdf in ROOT.rglob("*.pdf"):
+    for pdf in iter_pdfs():
         result = ingest_document(pdf)
         document = result["document"].copy()
         if document.get("document_id") == document_id:
@@ -308,7 +317,7 @@ def get_conflict(document_id: str, version_1: str, version_2: str):
 def get_knowledge_base():
     documents = []
     total_chunks = 0
-    for pdf in ROOT.rglob("*.pdf"):
+    for pdf in iter_pdfs():
         try:
             result = ingest_document(pdf)
             documents.append({"document": result["document"], "source_file": result["source_file"], "chunk_count": result["chunk_count"], "chunks": result["chunks"]})
@@ -321,7 +330,11 @@ def get_knowledge_base():
 @router.get("/documents")
 def get_documents():
     documents = []
-    for pdf in ROOT.rglob("*.pdf"):
+    # The repository's current corpus is data/documents. `documents/` is a
+    # mirrored legacy tree; scanning both reports every asset twice.
+    document_root = LEGACY_ROOT if LEGACY_ROOT.exists() else ROOT
+    pdfs = sorted(document_root.rglob("*.pdf"), key=lambda path: str(path).lower()) if document_root.exists() else []
+    for pdf in pdfs:
         try:
             result = ingest_document(pdf)
             document = result["document"]
@@ -345,7 +358,7 @@ def get_documents():
 @router.get("/chunks")
 def get_chunks(department: str | None = None):
     all_chunks = []
-    for pdf in ROOT.rglob("*.pdf"):
+    for pdf in iter_pdfs():
         try:
             result = ingest_document(pdf)
             filtered_chunks = result["chunks"]

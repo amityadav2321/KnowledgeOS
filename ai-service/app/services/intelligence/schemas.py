@@ -137,3 +137,5 @@ class RequestAnalysisResponse(BaseModel):
     )
 
     retrieval_available: bool = True
+
+    analysis_provider: Optional[str] = None

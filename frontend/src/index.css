@@ -23,6 +23,15 @@ button,a { transition:color 180ms ease,background-color 180ms ease,border-color 
 .kos-select { appearance:none; border:1px solid rgba(15,59,58,.13); border-radius:13px; padding:.72rem 2.4rem .72rem .85rem; background:#fff; color:#183c39; font-size:.78rem; font-weight:800; outline:none; box-shadow:0 8px 24px rgba(24,65,61,.05); }
 .kos-select:focus { border-color:rgba(7,158,136,.38); box-shadow:0 0 0 3px rgba(7,158,136,.08); } .kos-select option { background:#fff; color:#183c39; }
 .kos-number-badge { display:flex; height:2.5rem; width:2.5rem; align-items:center; justify-content:center; border-radius:.75rem; background:linear-gradient(135deg,var(--kos-ink),var(--kos-ink-soft)); color:#fff; box-shadow:0 8px 18px rgba(18,63,59,.12); }
+input,textarea,select { color:var(--kos-text); }
+input::placeholder,textarea::placeholder { color:#8a9b98; }
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible { outline:3px solid rgba(7,158,136,.25); outline-offset:2px; }
+.kos-chat-shell { color:var(--kos-text); }
+.kos-chat-content [class*="bg-slate-900/"],.kos-chat-content [class*="bg-slate-800/"] { background:#f2f8f6 !important; }
+.kos-chat-content [class*="bg-[#0a"],.kos-chat-content [class*="bg-[#071"] { background:#f7faf9 !important; background-image:none !important; }
+.kos-chat-content [class*="border-slate-700"],.kos-chat-content [class*="border-slate-800"] { border-color:var(--kos-border) !important; }
+.kos-chat-content [class*="text-emerald-200"],.kos-chat-content [class*="text-emerald-300"],.kos-chat-content [class*="text-cyan-200"],.kos-chat-content [class*="text-cyan-300"],.kos-chat-content [class*="text-violet-300"] { color:#087f73 !important; }
+.kos-chat-content [class*="text-slate-100"],.kos-chat-content [class*="text-slate-200"],.kos-chat-content [class*="text-slate-300"] { color:#304f4b !important; }
 /* Theme compatibility: legacy Tailwind surfaces now use the same KnowledgeOS light palette. */
 .bg-slate-50 { background-color:#f6faf9 !important; } .bg-white { background-color:rgba(255,255,255,.92) !important; } .bg-slate-100 { background-color:#eef5f3 !important; } .bg-slate-200 { background-color:#e5efed !important; }
 .bg-slate-950,.bg-slate-900 { background-color:var(--kos-ink) !important; } .bg-slate-800 { background-color:var(--kos-ink-soft) !important; } .hover\:bg-slate-900:hover { background-color:var(--kos-ink) !important; } .hover\:bg-slate-800:hover { background-color:var(--kos-ink-soft) !important; }

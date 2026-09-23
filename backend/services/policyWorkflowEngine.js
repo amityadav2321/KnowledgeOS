@@ -1,5 +1,6 @@
 import { getWorkflow } from '../config/workflows.js';
 import { getPolicy } from '../config/policies.js';
+import { REQUEST_STATUS, WORKFLOW_STAGE_STATUS } from '../constants/requestStates.js';
 
 const WORKFLOW_VERSION = 1;
 
@@ -22,7 +23,7 @@ function createStage(stage) {
     role: stage.role,
     department: stage.department || null,
     type: stage.type,
-    status: 'PENDING',
+    status: WORKFLOW_STAGE_STATUS.PENDING,
     assignedTo: null,
     decision: null,
     decisionNote: '',
@@ -33,13 +34,13 @@ function createStage(stage) {
 
 function activateFirstStage(stages) {
   if (!stages.length) return null;
-  stages[0].status = 'ACTIVE';
+  stages[0].status = WORKFLOW_STAGE_STATUS.ACTIVE;
   stages[0].startedAt = new Date();
   return stages[0].key;
 }
 
 function skipStage(stage) {
-  stage.status = 'SKIPPED';
+  stage.status = WORKFLOW_STAGE_STATUS.SKIPPED;
   stage.completedAt = new Date();
 }
 
@@ -164,7 +165,7 @@ export function resolveWorkflow({ intent, entities = {}, priority = 'NORMAL' }) 
 }
 
 export function canActOnStage(stage, user) {
-  if (!stage || !user || stage.status !== 'ACTIVE') return false;
+  if (!stage || !user || stage.status !== WORKFLOW_STAGE_STATUS.ACTIVE) return false;
   if (stage.role === 'Reporting Manager') return user.role === 'Reporting Manager' && (!stage.assignedTo || String(stage.assignedTo) === String(user.id || user._id));
   if (stage.role === 'Department Processor') return user.role === 'Department Processor' && user.department === stage.department;
   if (stage.role === 'Department Head') return user.role === 'Department Head' && (!stage.department || user.department === stage.department);
@@ -177,20 +178,20 @@ export function advanceWorkflow(stages, completedStageKey, action) {
   const index = stages.findIndex(stage => stage.key === completedStageKey);
   if (index < 0) throw new Error(`Stage ${completedStageKey} does not exist in this workflow`);
   const current = stages[index];
-  if (current.status !== 'ACTIVE') throw new Error(`Stage ${completedStageKey} is not active`);
+  if (current.status !== WORKFLOW_STAGE_STATUS.ACTIVE) throw new Error(`Stage ${completedStageKey} is not active`);
   const now = new Date();
 
   if (action === 'REJECT') {
-    current.status = 'REJECTED'; current.decision = 'REJECTED'; current.completedAt = now;
-    return { stages, currentStage: null, status: 'REJECTED' };
+    current.status = WORKFLOW_STAGE_STATUS.REJECTED; current.decision = 'REJECTED'; current.completedAt = now;
+    return { stages, currentStage: null, status: REQUEST_STATUS.REJECTED };
   }
 
   const decisions = { APPROVE: 'APPROVED', PROCESS: 'PROCESSED', ESCALATE: 'ESCALATED' };
   if (!decisions[action]) throw new Error(`Unsupported workflow action: ${action}`);
-  current.status = 'COMPLETED'; current.decision = decisions[action]; current.completedAt = now;
+  current.status = WORKFLOW_STAGE_STATUS.COMPLETED; current.decision = decisions[action]; current.completedAt = now;
 
-  const next = stages.find(stage => stage.status === 'PENDING');
-  if (!next) return { stages, currentStage: null, status: 'COMPLETED' };
-  next.status = 'ACTIVE'; next.startedAt = now;
-  return { stages, currentStage: next.key, status: 'IN_PROGRESS' };
+  const next = stages.find(stage => stage.status === WORKFLOW_STAGE_STATUS.PENDING);
+  if (!next) return { stages, currentStage: null, status: REQUEST_STATUS.COMPLETED };
+  next.status = WORKFLOW_STAGE_STATUS.ACTIVE; next.startedAt = now;
+  return { stages, currentStage: next.key, status: REQUEST_STATUS.IN_PROGRESS };
 }

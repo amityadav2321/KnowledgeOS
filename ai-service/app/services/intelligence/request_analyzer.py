@@ -1,5 +1,6 @@
 from app.services.intelligence.llm_provider import get_llm_provider
 from app.services.intelligence.schemas import RequestAnalysis, RequestEntities
+from app.services.intelligence.request_extraction import deterministic_enrichment
 from app.services.rag.request_context import build_request_context
 
 
@@ -263,12 +264,30 @@ Use only the supplied context for enterprise-specific facts.
 Return ONLY JSON.
 """
 
-        raw_result = self.llm.generate_structured(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-        )
-        if not isinstance(raw_result, dict):
-            raise ValueError("LLM returned an invalid structured response.")
+        try:
+            raw_result = self.llm.generate_structured(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+            )
+            if not isinstance(raw_result, dict):
+                raise ValueError("LLM returned an invalid structured response.")
+        except Exception:
+            fallback_analysis = RequestAnalysis(
+                intent="OTHER_REQUEST",
+                department="UNKNOWN",
+                priority="NORMAL",
+                action_required=False,
+                entities=RequestEntities(),
+                confidence=0.0,
+                explanation="The configured language model was unavailable; deterministic request rules were used.",
+            )
+            fallback_analysis = deterministic_enrichment(request, fallback_analysis)
+            return {
+                "analysis": fallback_analysis,
+                "sources": sources,
+                "retrieval_available": bool(context.strip()),
+                "analysis_provider": "deterministic-fallback",
+            }
 
         entities_data = raw_result.get("entities", {})
         if not isinstance(entities_data, dict):
@@ -305,6 +324,7 @@ Return ONLY JSON.
             "analysis": analysis,
             "sources": sources,
             "retrieval_available": bool(context.strip()),
+            "analysis_provider": type(self.llm).__name__,
         }
 
 

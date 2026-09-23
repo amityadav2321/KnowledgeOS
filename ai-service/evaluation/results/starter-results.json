@@ -1,0 +1,159 @@
+{
+  "created_at_utc": "2026-09-23T11:14:57.243109+00:00",
+  "dataset": "evaluation\\gold_dataset.jsonl",
+  "dataset_sha256": "95771e312720cb0af09c749ea765832fec047f95da6b1c249a4dbacd6353515f",
+  "samples": 6,
+  "configuration": {
+    "provider": "GeminiProvider",
+    "model": "gemini-3.6-flash",
+    "k": 5
+  },
+  "answer_provider_counts": {
+    "extractive-fallback": 5,
+    "extractive-structured": 1
+  },
+  "retrieval": {
+    "judged_queries": 6,
+    "precision_at_k": 0.2,
+    "recall_at_k": 1.0,
+    "f1_at_k": 0.33333333333333337
+  },
+  "answers": {
+    "mean_token_f1": 0.3079246149159321,
+    "human_correct_rate": null,
+    "human_grounded_rate": null
+  },
+  "latency_ms": {
+    "mean": 3702.62,
+    "median": 4049.7,
+    "p95": 6117.63
+  },
+  "predictions": [
+    {
+      "id": "leave-cl-annual",
+      "question": "How many Casual Leave days are available each year?",
+      "expected_answer": "Employees receive 6 days of Casual Leave per fiscal year.",
+      "predicted_answer": "According to the KnowledgeOS knowledge repository:\n\nYou can take 6 days of Casual Leave (CL) per year.",
+      "expected_document_ids": [
+        "KOS-HR-POL-001"
+      ],
+      "retrieved_document_ids": [
+        "KOS-HR-POL-001",
+        "KOS-HR-SOP-017",
+        "KOS-HR-POL-003"
+      ],
+      "answer_token_f1": 0.5185185185185185,
+      "retrieval_precision_at_k": 0.2,
+      "retrieval_recall_at_k": 1.0,
+      "answer_provider": "extractive-fallback",
+      "latency_ms": 4271.86,
+      "human_correct": null,
+      "human_grounded": null
+    },
+    {
+      "id": "leave-cl-carry-forward",
+      "question": "Can unused Casual Leave be carried into the next fiscal year?",
+      "expected_answer": "No. Casual Leave has a zero-day carry-forward limit and unused days lapse on March 31.",
+      "predicted_answer": "According to the KnowledgeOS knowledge repository:\n\nAnnual Paid Leave Quota & Breakdown Under Version 3.0, the total annual paid leave entitlement is set to 34 calendar days per fiscal year (April 1 to March 31): Leave Category Annual Quota Accrual Schedule Carry-Forward Limit Max Continuous Stretch Annual Privilege Leave (APL) 20 Days 1.66 days / active month Up to 15 days 14 calendar days Casual Leave (CL) 6 Days 1.5 days / fiscal quarter 0 days (Lapses March 31) 2 consecutive days Sick & Medical Leave (SML) 5 Days Credited upfront (April 1) Up to 10 days cumulative No limit (Cert. Cannot be combined directly with Casual Leave. Accumulating more than 3 late arrivals within a single calendar month triggers an automatic HR Attendance Review and a 0.5-day deduction from Casual Leave (CL) or Loss of Pay (LOP).",
+      "expected_document_ids": [
+        "KOS-HR-POL-001"
+      ],
+      "retrieved_document_ids": [
+        "KOS-HR-POL-001",
+        "KOS-HR-POL-003"
+      ],
+      "answer_token_f1": 0.2201834862385321,
+      "retrieval_precision_at_k": 0.2,
+      "retrieval_recall_at_k": 1.0,
+      "answer_provider": "extractive-fallback",
+      "latency_ms": 4062.3,
+      "human_correct": null,
+      "human_grounded": null
+    },
+    {
+      "id": "leave-apl-entitlement",
+      "question": "What is the Annual Privilege Leave quota and monthly accrual?",
+      "expected_answer": "Annual Privilege Leave is 20 days per year and accrues at 1.66 days per active month.",
+      "predicted_answer": "According to the KnowledgeOS knowledge repository:\n\nAnnual Paid Leave Quota & Breakdown Under Version 3.0, the total annual paid leave entitlement is set to 34 calendar days per fiscal year (April 1 to March 31): Leave Category Annual Quota Accrual Schedule Carry-Forward Limit Max Continuous Stretch Annual Privilege Leave (APL) 20 Days 1.66 days / active month Up to 15 days 14 calendar days Casual Leave (CL) 6 Days 1.5 days / fiscal quarter 0 days (Lapses March 31) 2 consecutive days Sick & Medical Leave (SML) 5 Days Credited upfront (April 1) Up to 10 days cumulative No limit (Cert. Operational Rules & Leave Conditions 4.1 Annual Privilege Leave (APL): Accrues on a monthly basis. While undergoing probation, employees receive restricted leave allotments (0.5 days per month of Casual Leave and Sick Leave pro-rata under KOS-HR-POL-001) and are not eligible for unaccrued Annual Privilege Leave (APL).",
+      "expected_document_ids": [
+        "KOS-HR-POL-001"
+      ],
+      "retrieved_document_ids": [
+        "KOS-HR-POL-001",
+        "KOS-HR-SOP-017",
+        "KOS-HR-SOP-015",
+        "KOS-HR-SOP-014"
+      ],
+      "answer_token_f1": 0.25925925925925924,
+      "retrieval_precision_at_k": 0.2,
+      "retrieval_recall_at_k": 1.0,
+      "answer_provider": "extractive-fallback",
+      "latency_ms": 4037.1,
+      "human_correct": null,
+      "human_grounded": null
+    },
+    {
+      "id": "leave-total",
+      "question": "What is the total annual paid leave entitlement under version 3.0?",
+      "expected_answer": "The total annual paid leave entitlement is 34 calendar days per fiscal year.",
+      "predicted_answer": "According to the KnowledgeOS knowledge repository:\n\nAnnual Paid Leave Quota & Breakdown Under Version 3.0, the total annual paid leave entitlement is set to 34 calendar days per fiscal year (April 1 to March 31): Leave Category Annual Quota Accrual Schedule Carry-Forward Limit Max Continuous Stretch Annual Privilege Leave (APL) 20 Days 1.66 days / active month Up to 15 days 14 calendar days Casual Leave (CL) 6 Days 1.5 days / fiscal quarter 0 days (Lapses March 31) 2 consecutive days Sick & Medical Leave (SML) 5 Days Credited upfront (April 1) Up to 10 days cumulative No limit (Cert. Annual Paid Leave Quota & Breakdown Revision History & Document Control Version Release Date Summary of Structural Changes Author / Lead Document Status 1.0 01-Jan-2024 Initial baseline leave framework (30 days total leave pool).",
+      "expected_document_ids": [
+        "KOS-HR-POL-001"
+      ],
+      "retrieved_document_ids": [
+        "KOS-HR-POL-001",
+        "KOS-HR-POL-010"
+      ],
+      "answer_token_f1": 0.2653061224489796,
+      "retrieval_precision_at_k": 0.2,
+      "retrieval_recall_at_k": 1.0,
+      "answer_provider": "extractive-fallback",
+      "latency_ms": 3114.16,
+      "human_correct": null,
+      "human_grounded": null
+    },
+    {
+      "id": "vendor-purchase-workflow",
+      "question": "Which workflow must procurement transactions use?",
+      "expected_answer": "Procurement transactions must use the existing KnowledgeOS Purchase Request workflow.",
+      "predicted_answer": "According to the KnowledgeOS knowledge repository:\n\nAll procurement transactions interface strictly through the existing KnowledgeOS Purchase Request workflow without introducing new, ad-hoc, or duplicate workflow types. Core Procurement Principles & Workflow Lifecycle All procurement activities must adhere to five governing principles: (a) commercial transparency, (b) competitive pricing, (c) strict avoidance of conflicts of interest, (d) budget discipline, and (e) verifiable audit trails.  Which workflow initiates procurement?",
+      "expected_document_ids": [
+        "KOS-FIN-POL-014"
+      ],
+      "retrieved_document_ids": [
+        "KOS-FIN-POL-014",
+        "KOS-FIN-POL-013",
+        "KOS-FIN-SOP-015"
+      ],
+      "answer_token_f1": 0.28125,
+      "retrieval_precision_at_k": 0.2,
+      "retrieval_recall_at_k": 1.0,
+      "answer_provider": "extractive-fallback",
+      "latency_ms": 6117.63,
+      "human_correct": null,
+      "human_grounded": null
+    },
+    {
+      "id": "document-classification",
+      "question": "What are the document confidentiality classifications?",
+      "expected_answer": "The classifications are Public, Internal Use Only, and Restricted or Confidential.",
+      "predicted_answer": "According to the KnowledgeOS knowledge repository:\n\nDocument classifications include: Document Classification & Confidentiality Handling  Public: Information approved for open distribution to external stakeholders, prospective candidates, or general audiences.  Internal Use Only: Operational policies, guidelines, and departmental documentation accessible to all authenticated employees and contractors.  Restricted / Confidential: Sensitive organizational assets (e.g., proprietary algorithms, financial audits, security incident dossiers, executive compensation).",
+      "expected_document_ids": [
+        "KOS-ADM-POL-015"
+      ],
+      "retrieved_document_ids": [
+        "KOS-ADM-POL-015",
+        "KOS-SEC-POL-013",
+        "KOS-HR-SOP-015"
+      ],
+      "answer_token_f1": 0.30303030303030304,
+      "retrieval_precision_at_k": 0.2,
+      "retrieval_recall_at_k": 1.0,
+      "answer_provider": "extractive-structured",
+      "latency_ms": 612.67,
+      "human_correct": null,
+      "human_grounded": null
+    }
+  ],
+  "caveat": "Token F1 is a lexical proxy, not a factual correctness judgment. Use blinded human labels for answer correctness and evidence grounding."
+}

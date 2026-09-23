@@ -554,31 +554,22 @@ The service includes components for:
 
 ---
 
-## 4. Ollama
+## 4. AI model providers
 
-Ollama provides local LLM inference for request intelligence.
+KnowledgeOS supports local Ollama and hosted Gemini or OpenAI-compatible chat APIs. Set these values in `ai-service/.env`; changing the API key or model does not require a code change:
 
-Default endpoint:
-
-```text
-http://127.0.0.1:11434
+```dotenv
+LLM_PROVIDER=auto
+LLM_API_KEY=
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-4o-mini
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=llama3.2:3b
 ```
 
-Default model configured by the current AI implementation:
+With `LLM_PROVIDER=auto`, a configured API key selects the hosted provider; without one, KnowledgeOS uses Ollama. For Gemini, use `LLM_PROVIDER=gemini` and `GEMINI_API_KEY`; the current default model is `gemini-3.6-flash`. Set `LLM_PROVIDER=openai-compatible` for a compatible hosted endpoint and configure its key, base URL, and model. If hosted inference fails, the AI service attempts Ollama, then uses the grounded extractive answer path if Ollama is unavailable. Keep API keys only in the ignored `.env` file.
 
-```text
-llama3.2:3b
-```
-
-The provider can be configured through:
-
-```text
-LLM_PROVIDER
-OLLAMA_BASE_URL
-OLLAMA_MODEL
-```
-
-The current provider implementation supports Ollama.
+Indexing reads PDFs from both repository `documents/` and legacy `data/documents/`. See [AI research evaluation](ai-service/evaluation/README.md) for the labeled dataset format, reproducible report command, and limitations of automatic answer scores.
 
 ---
 
