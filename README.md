@@ -1,6 +1,6 @@
 # KnowledgeOS
 
-## AI-Assisted Enterprise Knowledge Intelligence & Dynamic Workflow Automation Platform
+## AI-Assisted Enterprise Knowledge Intelligence & Dynamic Workflow Automation Platform Using Semantic Search and Retrieval-Augmented Generation (RAG)
 
 KnowledgeOS is an enterprise-focused platform that connects **organizational knowledge, semantic search, Retrieval-Augmented Generation (RAG), local LLM intelligence, deterministic policy evaluation, dynamic workflow routing, approvals, processing, tracking, and audit trails** in one system.
 
